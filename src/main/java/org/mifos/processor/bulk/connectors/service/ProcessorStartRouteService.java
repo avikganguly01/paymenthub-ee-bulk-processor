@@ -30,6 +30,7 @@ import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PHASE_COUNT;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PROGRAM_BATCH_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PROGRAM_NAME;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PURPOSE;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.REJECTED_PAYEES;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.REQUEST_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.TENANT_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.TOTAL_AMOUNT;
@@ -300,6 +301,12 @@ public class ProcessorStartRouteService {
         variables.put(PAYER_IDENTIFIER_VALUE, exchange.getProperty(PAYER_IDENTIFIER_VALUE));
         variables.put(REGISTERING_INSTITUTE_ID, exchange.getProperty(REGISTERING_INSTITUTE_ID));
         variables.put(IS_FILE_VALID, true);
+        // rows the intake checks left out (PHEE-490): counted as failed and reported to the source like the payees the
+        // account lookup leaves out (PHEE-542)
+        Object intakeRejected = exchange.getProperty(ProcessorStartRoute.INTAKE_REJECTED);
+        if (intakeRejected instanceof List<?> rejected && !rejected.isEmpty()) {
+            variables.put(REJECTED_PAYEES, rejected);
+        }
         variables.put(PAYEE_DFSP_ID, payeeDfspId);
         // set on a crediting batch handed to this tenant to pay, which init-sub-batch then pays here (PHEE-486)
         variables.put(PROGRAM_BATCH_ID, exchange.getProperty(PROGRAM_BATCH_ID));

@@ -28,6 +28,7 @@ import org.mifos.processor.bulk.properties.MockPaymentSchemaProperties;
 import org.mifos.processor.bulk.properties.OperationsAppProperties;
 import org.mifos.processor.bulk.properties.PollingApiProperties;
 import org.mifos.processor.bulk.properties.PubSubProperties;
+import org.mifos.processor.bulk.properties.RowValidationProperties;
 import org.mifos.processor.bulk.properties.SecurityServerProperties;
 import org.mifos.processor.bulk.properties.ZeebeProperties;
 import org.springframework.boot.SpringApplication;
@@ -43,7 +44,8 @@ import org.springframework.context.annotation.Primary;
         ApplicationProperties.class, AwsProperties.class, CallbackProperties.class, CsvProperties.class, PollingApiProperties.class,
         ZeebeProperties.class, AzureProperties.class, BatchAuthorizationProperties.class, BpmnFlowsProperties.class,
         BulkProcessorProperties.class, CamelServerProperties.class, ChannelProperties.class, GovStackClientProperties.class,
-        KafkaProperties.class, MockPaymentSchemaProperties.class, PubSubProperties.class, SecurityServerProperties.class })
+        KafkaProperties.class, MockPaymentSchemaProperties.class, PubSubProperties.class, SecurityServerProperties.class,
+        RowValidationProperties.class })
 public class BulkProcessorApplication {
 
     public static void main(String[] args) {

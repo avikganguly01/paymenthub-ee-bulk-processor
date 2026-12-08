@@ -3,6 +3,7 @@ package org.mifos.processor.bulk.zeebe.worker;
 import static org.mifos.processor.bulk.camel.config.CamelProperties.SERVER_FILE_NAME;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.FILE_NAME;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PARTY_LOOKUP_FAILED;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.REJECTED_PAYEES;
 import static org.mifos.processor.bulk.zeebe.worker.Worker.BATCH_ACCOUNT_LOOKUP_CALLBACK;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -37,6 +38,8 @@ public class BatchAccountLookupCallbackWorker extends BaseWorker {
             variables.put("batchAccountLookup", true);
             exchange.setProperty(SERVER_FILE_NAME, filename);
             exchange.setProperty("batchAccountLookupCallback", batchAccountLookupCallback);
+            // merged with the lookup's own rejections, not replaced by them (PHEE-490)
+            exchange.setProperty(REJECTED_PAYEES, variables.get(REJECTED_PAYEES));
             exchange.setProperty("workflowInstanceKey", job.getProcessInstanceKey());
             sendToCamelRoute(RouteId.ACCOUNT_LOOKUP_CALLBACK, exchange);
             if (routeFailed(exchange, null)) {

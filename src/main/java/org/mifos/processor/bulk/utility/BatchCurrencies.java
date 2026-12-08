@@ -12,8 +12,9 @@ import java.util.TreeSet;
 
 /**
  * Checks a batch file's currencies at intake. A batch holds one currency: its totals only mean something in one, and
- * the operations database stores one per batch, as a three-letter code (PHEE-529). Every row must have a valid ISO 4217
- * currency, and they must all be the same one (compared ignoring case).
+ * the operations database stores one per batch, as a three-letter code (PHEE-529). The rows' valid ISO 4217 currencies
+ * must all be the same one (compared ignoring case). A row with a missing or invalid currency doesn't refuse the file:
+ * the row checks leave it out and report it ({@code RowValidation}, PHEE-490).
  *
  * <p>
  * It also reads every row with a CSV parser, so a row that doesn't parse (an unquoted comma, an unterminated quote) is
@@ -59,14 +60,11 @@ public final class BatchCurrencies {
                             "Line " + line + " has " + row.length + " values; the header has " + header.length + ".");
                 }
                 String currency = row[column].trim().toUpperCase(Locale.ROOT);
-                if (currency.isEmpty()) {
-                    return new Rejection("Invalid currency", "Line " + line + " has no currency.");
+                // a row with no currency, or one that isn't ISO 4217, is left out by the row checks and reported; the
+                // rest of the batch goes on (PHEE-490)
+                if (isIsoCode(currency)) {
+                    currencies.add(currency);
                 }
-                if (!isIsoCode(currency)) {
-                    return new Rejection("Invalid currency",
-                            "Line " + line + ": " + row[column].trim() + " isn't an ISO 4217 currency code.");
-                }
-                currencies.add(currency);
             }
             if (currencies.size() > 1) {
                 return new Rejection("Mixed currencies", "The file has amounts in more than one currency (" + String.join(", ", currencies)
