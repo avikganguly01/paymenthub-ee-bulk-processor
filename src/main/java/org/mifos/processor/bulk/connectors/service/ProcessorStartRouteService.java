@@ -111,9 +111,12 @@ public class ProcessorStartRouteService {
             processorStartRoute.setErrorResponse(exchange, 400, "Invalid file structure",
                     "The file uploaded contains wrong structure. Please upload correct file columns and try again.");
         } else {
-            BatchCurrencies.Rejection rejection = BatchCurrencies.check(file);
+            BatchCurrencies.Rejection rejection = BatchCurrencies.check(file, processorStartRoute.rowChecksEnabled());
+            String allRejected = rejection == null ? processorStartRoute.allRowsRejected(fileName) : null;
             if (rejection != null) {
                 processorStartRoute.setErrorResponse(exchange, 400, rejection.error(), rejection.description());
+            } else if (allRejected != null) {
+                processorStartRoute.setErrorResponse(exchange, 400, "No valid rows", allRejected);
             } else {
                 logger.debug("Filename: {}", fileName);
                 processorStartRoute.setResponse(exchange, 200);

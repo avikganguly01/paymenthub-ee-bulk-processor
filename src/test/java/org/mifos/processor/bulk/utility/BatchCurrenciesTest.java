@@ -77,6 +77,16 @@ class BatchCurrenciesTest {
         assertThat(BatchCurrencies.check(csv(HEADER + "0,r0,closedloop,MSISDN,0495822412,10,XYZ,x\n"))).isNull();
     }
 
+    /** With the row checks off, nothing else would leave such a row out: it refuses the file, as before (PHEE-529). */
+    @Test
+    void withoutRowChecksAMissingOrInvalidCurrencyStillRefusesTheFile() throws IOException {
+        assertThat(BatchCurrencies
+                .check(csv(HEADER + "0,r0,closedloop,MSISDN,0495822412,10,USD,x\n1,r1,closedloop,MSISDN,0495822413,5,,y\n"), false)
+                .description()).isEqualTo("Line 3 has no currency.");
+        assertThat(BatchCurrencies.check(csv(HEADER + "0,r0,closedloop,MSISDN,0495822412,10,USDT,x\n"), false).description())
+                .isEqualTo("Line 2: USDT isn't an ISO 4217 currency code.");
+    }
+
     @Test
     void aFileWithoutACurrencyColumnOrRowsIsRefused() throws IOException {
         assertThat(BatchCurrencies.check(csv("id,request_id,amount\n0,r0,10\n")).description())

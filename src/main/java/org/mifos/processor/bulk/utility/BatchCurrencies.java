@@ -36,8 +36,19 @@ public final class BatchCurrencies {
 
     private BatchCurrencies() {}
 
-    /** Null when the file's currencies are acceptable; otherwise why not. */
+    /** Null when the file's currencies are acceptable; otherwise why not. Rows are checked one by one (PHEE-490). */
     public static Rejection check(File file) {
+        return check(file, true);
+    }
+
+    /**
+     * Null when the file's currencies are acceptable; otherwise why not.
+     *
+     * @param rowsChecked
+     *            whether the row checks run ({@code config.row-validation.enabled}): they leave out a row with a
+     *            missing or invalid currency; when they don't run, such a row refuses the file, as before (PHEE-529)
+     */
+    public static Rejection check(File file, boolean rowsChecked) {
         int line = 1;
         try (MappingIterator<String[]> rows = CSV.readerFor(String[].class).with(CsvParser.Feature.WRAP_AS_ARRAY).readValues(file)) {
             if (!rows.hasNext()) {
@@ -64,6 +75,10 @@ public final class BatchCurrencies {
                 // rest of the batch goes on (PHEE-490)
                 if (isIsoCode(currency)) {
                     currencies.add(currency);
+                } else if (!rowsChecked) {
+                    return currency.isEmpty() ? new Rejection("Invalid currency", "Line " + line + " has no currency.")
+                            : new Rejection("Invalid currency",
+                                    "Line " + line + ": " + row[column].trim() + " isn't an ISO 4217 currency code.");
                 }
             }
             if (currencies.size() > 1) {

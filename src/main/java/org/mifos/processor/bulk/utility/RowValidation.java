@@ -99,12 +99,12 @@ public final class RowValidation {
         if (currency == null) {
             return new String[] { BAD_CURRENCY, truncate("Currency '" + row.getCurrency().trim() + "' is not an ISO 4217 code") };
         }
-        BigDecimal amount;
-        try {
-            amount = new BigDecimal(row.getAmount().trim());
-        } catch (NumberFormatException e) {
-            return new String[] { BAD_AMOUNT, truncate("Amount '" + row.getAmount().trim() + "' is not a decimal number") };
+        // a plain decimal: BigDecimal also takes "1E+3" and "+10", which later steps may not
+        String raw = row.getAmount().trim();
+        if (!raw.matches("\\d+(\\.\\d+)?")) {
+            return new String[] { BAD_AMOUNT, truncate("Amount '" + raw + "' is not a decimal number") };
         }
+        BigDecimal amount = new BigDecimal(raw);
         if (amount.signum() <= 0) {
             return new String[] { BAD_AMOUNT, "Amount must be greater than zero" };
         }

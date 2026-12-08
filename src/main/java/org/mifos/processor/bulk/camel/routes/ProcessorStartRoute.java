@@ -236,6 +236,42 @@ public class ProcessorStartRoute extends BaseRouteBuilder {
             return;
         }
         String path = exchange.getProperty(LOCAL_FILE_PATH, String.class);
+        RowValidation.Outcome outcome = checkRowsOf(path);
+        if (outcome.rejected().isEmpty()) {
+            return;
+        }
+        logger.info("Row validation left out {} of {} rows", outcome.rejected().size(), outcome.rejected().size() + outcome.kept().size());
+        CsvWriter.writeToCsv(outcome.kept(), Transaction.class, csvMapper, true, path);
+        exchange.setProperty(INTAKE_REJECTED, outcome.rejected());
+    }
+
+    /** Whether every row is checked at intake ({@code config.row-validation.enabled}, PHEE-490). */
+    public boolean rowChecksEnabled() {
+        return rowValidation != null && rowValidation.enabled();
+    }
+
+    /**
+     * Why the file is refused when the row checks would leave none of its rows (up to five rows' reasons), or null.
+     * Such a file is answered 400 at once: started, it would be a batch with nothing to pay (PHEE-490).
+     */
+    public String allRowsRejected(String path) throws IOException {
+        if (!rowChecksEnabled()) {
+            return null;
+        }
+        RowValidation.Outcome outcome = checkRowsOf(path);
+        if (!outcome.kept().isEmpty() || outcome.rejected().isEmpty()) {
+            return null;
+        }
+        StringBuilder why = new StringBuilder("Every row failed the checks:");
+        outcome.rejected().stream().limit(5).forEach(r -> why.append(' ').append(r.instructionID()).append(' ').append(r.reasonCode())
+                .append(" (").append(r.failureReason()).append(");"));
+        if (outcome.rejected().size() > 5) {
+            why.append(" and ").append(outcome.rejected().size() - 5).append(" more");
+        }
+        return why.toString();
+    }
+
+    private RowValidation.Outcome checkRowsOf(String path) throws IOException {
         List<Transaction> rows = new ArrayList<>();
         try (FileReader reader = new FileReader(path);
                 MappingIterator<Transaction> values = csvMapper.readerWithSchemaFor(Transaction.class)
@@ -244,14 +280,7 @@ public class ProcessorStartRoute extends BaseRouteBuilder {
                 rows.add(values.next());
             }
         }
-        RowValidation.Outcome outcome = RowValidation.check(rows, mode -> paymentModeConfiguration.getByMode(mode) != null,
-                rowValidation.payeeIdentifierTypes());
-        if (outcome.rejected().isEmpty()) {
-            return;
-        }
-        logger.info("Row validation left out {} of {} rows", outcome.rejected().size(), rows.size());
-        CsvWriter.writeToCsv(outcome.kept(), Transaction.class, csvMapper, true, path);
-        exchange.setProperty(INTAKE_REJECTED, outcome.rejected());
+        return RowValidation.check(rows, mode -> paymentModeConfiguration.getByMode(mode) != null, rowValidation.payeeIdentifierTypes());
     }
 
     public boolean verifyData(File file) throws IOException {

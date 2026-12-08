@@ -80,6 +80,9 @@ class RowValidationTest {
         assertThat(only(row(1, t -> t.setAmount("ten"))).reasonCode()).isEqualTo(RowValidation.BAD_AMOUNT);
         assertThat(only(row(1, t -> t.setAmount("0"))).failureReason()).isEqualTo("Amount must be greater than zero");
         assertThat(only(row(1, t -> t.setAmount("-5"))).reasonCode()).isEqualTo(RowValidation.BAD_AMOUNT);
+        // BigDecimal would take these; later steps may not
+        assertThat(only(row(1, t -> t.setAmount("1E+3"))).reasonCode()).isEqualTo(RowValidation.BAD_AMOUNT);
+        assertThat(only(row(1, t -> t.setAmount("+10"))).reasonCode()).isEqualTo(RowValidation.BAD_AMOUNT);
     }
 
     @Test

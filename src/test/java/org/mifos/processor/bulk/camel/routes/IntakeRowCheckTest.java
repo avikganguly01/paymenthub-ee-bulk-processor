@@ -77,6 +77,27 @@ class IntakeRowCheckTest {
         assertThat(exchange.getProperty(ProcessorStartRoute.INTAKE_REJECTED)).isNull();
     }
 
+    /** A file none of whose rows passes is answered 400 at once, not started as a batch with nothing to pay. */
+    @Test
+    void aFileWithNoGoodRowSaysWhy(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("batch.csv");
+        Files.writeString(file, HEADER + "0,r0,CLOSEDLOOP,MSISDN,0413509790,MSISDN,0423810477,ten,USD,bad\n"
+                + "1,r1,CLOSEDLOOP,MSISDN,0413509790,MSISDN,0423810478,5,XYZ,bad\n");
+
+        assertThat(route(true).allRowsRejected(file.toString())).isEqualTo(
+                "Every row failed the checks: r0 AM12 (Amount 'ten' is not a decimal number); r1 AM11 (Currency 'XYZ' is not an ISO 4217 code);");
+        assertThat(route(false).allRowsRejected(file.toString())).isNull();
+    }
+
+    @Test
+    void aFileWithOneGoodRowIsNotRefused(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("batch.csv");
+        Files.writeString(file, HEADER + "0,r0,CLOSEDLOOP,MSISDN,0413509790,MSISDN,0423810477,ten,USD,bad\n"
+                + "1,r1,CLOSEDLOOP,MSISDN,0413509790,MSISDN,0423810478,5,USD,ok\n");
+
+        assertThat(route(true).allRowsRejected(file.toString())).isNull();
+    }
+
     @Test
     void switchedOffNothingIsChecked(@TempDir Path dir) throws Exception {
         Path file = dir.resolve("batch.csv");

@@ -45,6 +45,8 @@ public class BatchAccountLookupCallbackWorker extends BaseWorker {
             if (routeFailed(exchange, null)) {
                 variables.put(PARTY_LOOKUP_FAILED, true);
             }
+            // the route set the merged list; the job's copy is the intake's alone and would overwrite it (PHEE-490)
+            variables.remove(REJECTED_PAYEES);
             client.newCompleteCommand(job.getKey()).variables(variables).send();
         }));
     }
