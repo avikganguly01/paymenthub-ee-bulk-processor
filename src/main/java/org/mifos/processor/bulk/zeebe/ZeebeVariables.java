@@ -132,6 +132,9 @@ public final class ZeebeVariables {
     public static final String NOTE = "note";
     public static final String PARTY_LOOKUP_FSP_ID = "partyLookupFspId";
     public static final String PROGRAM_NAME = "programName";
+
+    /** The programme batch a handed-off crediting batch was split from ({@code X-Program-Batch-ID}, PHEE-486). */
+    public static final String PROGRAM_BATCH_ID = "programBatchId";
     public static final String PAYER_IDENTIFIER_TYPE = "payerIdentifierType";
     public static final String PAYER_IDENTIFIER_VALUE = "payerIdentifier";
     public static final String HEADER_CLIENT_CORRELATION_ID = "X-CorrelationID";

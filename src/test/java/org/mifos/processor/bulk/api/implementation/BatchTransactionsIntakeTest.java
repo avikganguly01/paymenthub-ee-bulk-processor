@@ -12,9 +12,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * PHEE-515: the tenant check was commented out, so an unknown tenant started another tenant's workflow or
- * failed later; and any X-CallbackURL was accepted, including Camel endpoints. Both are refused at intake now, before
- * anything else runs (no other collaborator is set here).
+ * PHEE-515: the tenant check was commented out, so an unknown tenant started another tenant's workflow or failed later;
+ * and any X-CallbackURL was accepted, including Camel endpoints. Both are refused at intake now, before anything else
+ * runs (no other collaborator is set here).
  */
 class BatchTransactionsIntakeTest {
 
@@ -72,6 +72,6 @@ class BatchTransactionsIntakeTest {
 
     private String intake(String tenant, String callbackUrl, MockHttpServletResponse response) {
         return controller.batchTransactions(new MockHttpServletRequest("POST", "/batchtransactions"), response, "req-1", "batch.csv",
-                "test", "csv", tenant, null, null, callbackUrl, null);
+                "test", "csv", tenant, null, null, callbackUrl, null, null, null);
     }
 }

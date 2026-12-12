@@ -30,9 +30,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * PHEE-515: the batch callback went to {@code toD(X-CallbackURL)}, so the caller could name any Camel endpoint,
- * such as a {@code direct:} route of this service. Now only a checked http(s) URL is called, through a fixed HTTP
- * endpoint.
+ * PHEE-515: the batch callback went to {@code toD(X-CallbackURL)}, so the caller could name any Camel endpoint, such as
+ * a {@code direct:} route of this service. Now only a checked http(s) URL is called, through a fixed HTTP endpoint.
  */
 class SendCallbackRouteTest {
 
@@ -122,6 +121,33 @@ class SendCallbackRouteTest {
         assertThat(received).hasSize(1);
         assertThat(exchange.getProperty(ERROR_DESCRIPTION, String.class)).isEqualTo("Callback answered HTTP 500")
                 .doesNotContain(secretBody);
+    }
+
+    @Test
+    void aBatchThatAskedForNoCallbackSendsNone_andIsntFailed() {
+        // a batch connector-bulk handed off: it polls for the results (PHEE-486)
+        Exchange exchange = send(null);
+
+        assertThat(received).isEmpty();
+        assertThat(exchange.getProperty(CALLBACK_SUCCESS, Boolean.class)).isTrue();
+        assertThat(exchange.getProperty(CALLBACK_RETRY, Integer.class)).isEqualTo(1);
+        assertThat(exchange.getProperty(PHASES, List.class)).isEmpty();
+        assertThat(exchange.getProperty("responseCode", Integer.class)).as("the BPMN's gateway tests it").isEqualTo(200);
+    }
+
+    @Test
+    void aBlankUrlIsNoCallbackToo() {
+        Exchange exchange = send(" ");
+
+        assertThat(received).isEmpty();
+        assertThat(exchange.getProperty(CALLBACK_SUCCESS, Boolean.class)).isTrue();
+    }
+
+    @Test
+    void onlyAMissingUrlIsNoCallback() {
+        assertThat(SendCallbackRoute.noCallbackAsked(null)).isTrue();
+        assertThat(SendCallbackRoute.noCallbackAsked(" ")).isTrue();
+        assertThat(SendCallbackRoute.noCallbackAsked("direct:internal-route")).isFalse();
     }
 
     private Exchange send(String callbackUrl) {
