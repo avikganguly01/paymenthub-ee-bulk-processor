@@ -169,6 +169,9 @@ public final class ZeebeVariables {
     public static final String PARTY_LOOKUP_SUCCESSFUL_TRANSACTION_COUNT = "totalApprovedCount";
     /** The payees the batch account lookup left out, reported to the source in the callback (PHEE-542). */
     public static final String REJECTED_PAYEES = "rejectedPayees";
+
+    /** The batch's figures from its last aggregate, for the GovStack status push ({@code BatchFigures}, PHEE-492). */
+    public static final String BATCH_FIGURES = "batchFigures";
     public static final String REGISTERING_INSTITUTION_ID = "X-Registering-Institution-ID";
     public static final String PAYEE_DFSP_ID = "payeeDfspId";
 

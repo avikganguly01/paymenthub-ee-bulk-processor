@@ -54,4 +54,7 @@ public class BatchDTO {
 
     private String correlationId;
 
+    /** When the operations app wrote the batch's result file (ISO 8601), or null (PHEE-492). */
+    private String resultGeneratedAt;
+
 }

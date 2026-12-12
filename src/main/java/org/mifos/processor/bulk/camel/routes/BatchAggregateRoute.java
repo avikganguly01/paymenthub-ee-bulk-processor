@@ -3,6 +3,7 @@ package org.mifos.processor.bulk.camel.routes;
 import static org.mifos.processor.bulk.camel.config.CamelProperties.BATCH_STATUS_FAILED;
 import static org.mifos.processor.bulk.camel.config.CamelProperties.HEADER_PLATFORM_TENANT_ID;
 import static org.mifos.processor.bulk.camel.config.CamelProperties.OPS_APP_ACCESS_TOKEN;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.BATCH_FIGURES;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.BATCH_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.COMPLETION_RATE;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.ERROR_CODE;
@@ -14,6 +15,7 @@ import org.apache.camel.LoggingLevel;
 import org.apache.camel.ProducerTemplate;
 import org.mifos.processor.bulk.properties.BatchFlowProperties;
 import org.mifos.processor.bulk.schema.BatchDTO;
+import org.mifos.processor.bulk.schema.BatchFigures;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -78,6 +80,7 @@ public class BatchAggregateRoute extends BaseRouteBuilder {
                 logger.info("Batch success threshold reached. Expected rate: {}, Actual Rate: {}", completionThreshold, percentage);
             }
             exchange.setProperty(COMPLETION_RATE, percentage);
+            exchange.setProperty(BATCH_FIGURES, BatchFigures.of(summary));
         } else if (status != null && status == 404) {
             logger.info("Batch {} has no summary yet", exchange.getProperty(BATCH_ID));
             exchange.setProperty(COMPLETION_RATE, 0);

@@ -1,6 +1,8 @@
 package org.mifos.processor.bulk.camel.routes;
 
 import static org.mifos.processor.bulk.camel.config.CamelProperties.CALLBACK_RESPONSE_CODE;
+import static org.mifos.processor.bulk.camel.config.CamelProperties.REGISTERING_INSTITUTE_ID;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.BATCH_FIGURES;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.BATCH_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.CALLBACK;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.CALLBACK_RETRY;
@@ -23,11 +25,14 @@ import org.apache.camel.Exchange;
 import org.apache.camel.LoggingLevel;
 import org.mifos.processor.bulk.properties.CallbackProperties;
 import org.mifos.processor.bulk.schema.BatchCallbackDTO;
+import org.mifos.processor.bulk.schema.BatchFigures;
+import org.mifos.processor.bulk.schema.BulkPaymentStatusUpdate;
 import org.mifos.processor.bulk.schema.RejectedPayee;
 import org.mifos.processor.bulk.utility.CallbackUrls;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 @Component
 public class SendCallbackRoute extends BaseRouteBuilder {
@@ -156,6 +161,26 @@ public class SendCallbackRoute extends BaseRouteBuilder {
     }
 
     /**
+     * A GovStack batch's push: {@link BulkPaymentStatusUpdate}, from the batch's figures at its last aggregate (null
+     * figures when there are none, or they don't read), with the message as the note (PHEE-492). requestId is the
+     * source's X-CorrelationID, which the batch request carried.
+     */
+    static String statusUpdateBody(String clientCorrelationId, String batchId, String message, Object figuresVariable,
+            Object rejectedPayeesVariable, ObjectMapper objectMapper) throws Exception {
+        BatchFigures figures = null;
+        if (figuresVariable instanceof java.util.Map<?, ?>) {
+            try {
+                figures = objectMapper.convertValue(figuresVariable, BatchFigures.class);
+            } catch (IllegalArgumentException e) {
+                LoggerFactory.getLogger(SendCallbackRoute.class).warn(
+                        "Variable {} isn't a batch's figures; sending the status push without them: {}", BATCH_FIGURES, e.getMessage());
+            }
+        }
+        return objectMapper.writeValueAsString(BulkPaymentStatusUpdate.of(clientCorrelationId, batchId, figures, message,
+                rejectedPayees(rejectedPayeesVariable, objectMapper)));
+    }
+
+    /**
      * Checks the callback URL and sets the request: the URI and scheme when it can be used, {@link #CALLBACK_REJECTED}
      * with the reason when it can't, and the JSON body ({@link #callbackBody}).
      */
@@ -186,8 +211,13 @@ public class SendCallbackRoute extends BaseRouteBuilder {
         logger.info("Callback body: {}", message);
         String batchId = exchange.getProperty(BATCH_ID, String.class);
         String clientCorrelationId = exchange.getProperty(CLIENT_CORRELATION_ID, String.class);
+        ObjectMapper mapper = new ObjectMapper();
+        boolean govStack = StringUtils.hasText(exchange.getProperty(REGISTERING_INSTITUTE_ID, String.class));
         exchange.getIn()
-                .setBody(callbackBody(clientCorrelationId, batchId, message, exchange.getProperty(REJECTED_PAYEES), new ObjectMapper()));
+                .setBody(govStack
+                        ? statusUpdateBody(clientCorrelationId, batchId, message, exchange.getProperty(BATCH_FIGURES),
+                                exchange.getProperty(REJECTED_PAYEES), mapper)
+                        : callbackBody(clientCorrelationId, batchId, message, exchange.getProperty(REJECTED_PAYEES), mapper));
     }
 
     /**

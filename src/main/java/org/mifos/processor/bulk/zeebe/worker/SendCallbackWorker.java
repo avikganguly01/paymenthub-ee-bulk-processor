@@ -1,6 +1,8 @@
 package org.mifos.processor.bulk.zeebe.worker;
 
 import static org.mifos.processor.bulk.camel.config.CamelProperties.CALLBACK_RESPONSE_CODE;
+import static org.mifos.processor.bulk.camel.config.CamelProperties.REGISTERING_INSTITUTE_ID;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.BATCH_FIGURES;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.BATCH_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.CALLBACK;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.CALLBACK_RETRY;
@@ -44,6 +46,8 @@ public class SendCallbackWorker extends BaseWorker {
             exchange.setProperty(BATCH_ID, variables.get(BATCH_ID));
             exchange.setProperty(CLIENT_CORRELATION_ID, variables.get(CLIENT_CORRELATION_ID));
             exchange.setProperty(REJECTED_PAYEES, variables.get(REJECTED_PAYEES));
+            exchange.setProperty(BATCH_FIGURES, variables.get(BATCH_FIGURES));
+            exchange.setProperty(REGISTERING_INSTITUTE_ID, variables.get(REGISTERING_INSTITUTE_ID));
             int maxRetry;
             int completionRate;
             int completionThreshold;
