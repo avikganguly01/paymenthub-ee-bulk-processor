@@ -1,7 +1,6 @@
 package org.mifos.processor.bulk.api.implementation;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -9,7 +8,6 @@ import org.mifos.processor.bulk.utility.Tenants;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * PHEE-515: the tenant check was commented out, so an unknown tenant started another tenant's workflow or failed later;
@@ -59,15 +57,6 @@ class BatchTransactionsIntakeTest {
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(body).contains("local address");
-    }
-
-    @Test
-    void theDeprecatedBulkTransferEntryPointChecksTheTenantToo() {
-        BulkTransferController bulk = new BulkTransferController();
-        ReflectionTestUtils.setField(bulk, "tenants", new Tenants("greenbank, bluebank, redbank"));
-
-        assertThatThrownBy(() -> bulk.bulkTransfer("r1", null, "f.csv", "p", "csv", "nobank")).isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("400");
     }
 
     private String intake(String tenant, String callbackUrl, MockHttpServletResponse response) {

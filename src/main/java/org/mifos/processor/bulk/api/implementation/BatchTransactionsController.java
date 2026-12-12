@@ -15,8 +15,6 @@ import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PURPOSE;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.csv.CsvMapper;
-import io.camunda.zeebe.client.api.command.ClientStatusException;
-import io.grpc.Status;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.InetAddress;
@@ -27,8 +25,6 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.camel.Exchange;
-import org.apache.camel.ProducerTemplate;
 import org.apache.commons.io.IOUtils;
 import org.json.JSONObject;
 import org.mifos.connector.common.interceptor.JWSUtil;
@@ -43,7 +39,6 @@ import org.mifos.processor.bulk.utility.CallbackUrls;
 import org.mifos.processor.bulk.utility.CsvWriter;
 import org.mifos.processor.bulk.utility.HandOffIntakes;
 import org.mifos.processor.bulk.utility.Headers;
-import org.mifos.processor.bulk.utility.SpringWrapperUtil;
 import org.mifos.processor.bulk.utility.Tenants;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.util.MultiValueMap;
@@ -54,9 +49,6 @@ import org.springframework.web.multipart.MultipartException;
 @Slf4j
 @RestController
 public class BatchTransactionsController implements BatchTransactions {
-
-    @Autowired
-    private ProducerTemplate producerTemplate;
 
     @Autowired
     ObjectMapper objectMapper;
@@ -79,6 +71,9 @@ public class BatchTransactionsController implements BatchTransactions {
 
     @Autowired
     private CsvMapper csvMapper;
+
+    @Autowired
+    private BatchIntakeSender batchIntakeSender;
 
     @SneakyThrows
     @Override
@@ -170,12 +165,7 @@ public class BatchTransactionsController implements BatchTransactions {
     }
 
     private CamelApiResponse sendRequestToCamel(Headers headers) {
-        Exchange exchange = SpringWrapperUtil.getDefaultWrappedExchange(producerTemplate.getCamelContext(), headers);
-        exchange = producerTemplate.send("direct:post-batch-transactions", exchange);
-        checkAndThrowClientStatusException(exchange);
-        int statusCode = exchange.getIn().getHeader(Exchange.HTTP_RESPONSE_CODE, Integer.class);
-        String body = exchange.getIn().getBody(String.class);
-        return new CamelApiResponse(body, statusCode);
+        return batchIntakeSender.send(headers);
     }
 
     private String getErrorResponse(String information, String description, int code) {
@@ -209,13 +199,6 @@ public class BatchTransactionsController implements BatchTransactions {
             response = Optional.of(errorJson);
         }
         return response;
-    }
-
-    private void checkAndThrowClientStatusException(Exchange exchange) {
-        Exception cause = exchange.getProperty(Exchange.EXCEPTION_CAUGHT, Exception.class);
-        if (cause instanceof ClientStatusException) {
-            throw new ClientStatusException(Status.FAILED_PRECONDITION, cause);
-        }
     }
 
     @Override

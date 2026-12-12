@@ -131,7 +131,16 @@ public class ProcessorStartRouteService {
         exchange.getIn().setHeader(CONTENT_TYPE, "application/json;charset=UTF-8");
     }
 
+    /**
+     * Exchange property set when {@link #startBatchProcessCsv} couldn't start the workflow: the caller keeps its 500
+     * and is not sent a polling path for a batch that doesn't exist (PHEE-552 review).
+     */
+    public static final String WORKFLOW_NOT_STARTED = "workflowNotStarted";
+
     public void pollingOutput(Exchange exchange) {
+        if (Boolean.TRUE.equals(exchange.getProperty(WORKFLOW_NOT_STARTED, Boolean.class))) {
+            return;
+        }
         JSONObject json = new JSONObject();
         String pollingPath = String.format("%s%s", pollApiPath, exchange.getProperty(BATCH_ID));
         json.put("PollingPath", pollingPath);
@@ -320,9 +329,7 @@ public class ProcessorStartRouteService {
 
             String txnId = zeebeProcessStarter.startZeebeWorkflow(tenantSpecificWorkflowId, "", variables);
             if (txnId == null || txnId.isEmpty()) {
-                response.put("errorCode", 500);
-                response.put("errorDescription", "Unable to start zeebe workflow");
-                response.put("developerMessage", "Issue in starting the zeebe workflow, check the zeebe configuration");
+                workflowNotStarted(exchange, response, "Issue in starting the zeebe workflow, check the zeebe configuration");
             } else {
                 response.put("batch_id", batchId);
                 response.put("request_id", requestId);
@@ -332,12 +339,19 @@ public class ProcessorStartRouteService {
             logger.error("Got ClientStatusException : {}", c.getMessage());
             throw c;
         } catch (Exception e) {
-            response.put("errorCode", 500);
-            response.put("errorDescription", "Unable to start zeebe workflow");
-            response.put("developerMessage", e.getLocalizedMessage());
+            logger.error("Unable to start the batch workflow", e);
+            workflowNotStarted(exchange, response, e.getLocalizedMessage());
         }
 
         exchange.getIn().setBody(response.toString());
+    }
+
+    private static void workflowNotStarted(Exchange exchange, JSONObject response, String developerMessage) {
+        response.put("errorCode", 500);
+        response.put("errorDescription", "Unable to start zeebe workflow");
+        response.put("developerMessage", developerMessage);
+        exchange.setProperty(WORKFLOW_NOT_STARTED, true);
+        exchange.getIn().setHeader(Exchange.HTTP_RESPONSE_CODE, 500);
     }
 
     /** From {@link ApplicationProperties} (PHEE-547: this was an {@code @Value} field). */
