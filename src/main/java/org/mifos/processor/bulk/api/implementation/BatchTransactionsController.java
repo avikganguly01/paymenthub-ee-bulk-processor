@@ -1,7 +1,9 @@
 package org.mifos.processor.bulk.api.implementation;
 
 import static org.mifos.processor.bulk.camel.config.CamelProperties.CALLBACK;
+import static org.mifos.processor.bulk.camel.config.CamelProperties.HEADER_PROGRAM_BATCH_ID;
 import static org.mifos.processor.bulk.camel.config.CamelProperties.HEADER_PROGRAM_ID;
+import static org.mifos.processor.bulk.camel.config.CamelProperties.HEADER_PROGRAM_INSTITUTION_ID;
 import static org.mifos.processor.bulk.camel.config.CamelProperties.HEADER_REGISTERING_INSTITUTE_ID;
 import static org.mifos.processor.bulk.camel.config.CamelProperties.PAYEE_DFSP_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.FILE_NAME;
@@ -39,6 +41,7 @@ import org.mifos.processor.bulk.schema.CamelApiResponse;
 import org.mifos.processor.bulk.schema.Transaction;
 import org.mifos.processor.bulk.utility.CallbackUrls;
 import org.mifos.processor.bulk.utility.CsvWriter;
+import org.mifos.processor.bulk.utility.HandOffIntakes;
 import org.mifos.processor.bulk.utility.Headers;
 import org.mifos.processor.bulk.utility.SpringWrapperUtil;
 import org.mifos.processor.bulk.utility.Tenants;
@@ -72,18 +75,22 @@ public class BatchTransactionsController implements BatchTransactions {
     private Tenants configuredTenants;
 
     @Autowired
+    private HandOffIntakes handOffIntakes;
+
+    @Autowired
     private CsvMapper csvMapper;
 
     @SneakyThrows
     @Override
     public String batchTransactions(HttpServletRequest httpServletRequest, HttpServletResponse httpServletResponse, String requestId,
             String fileName, String purpose, String type, String tenant, String registeringInstitutionId, String programId,
-            String callbackUrl, String payeeDfspId) {
+            String callbackUrl, String payeeDfspId, String programBatchId, String programInstitutionId) {
 
         Headers.HeaderBuilder headerBuilder = new Headers.HeaderBuilder().addHeader(HEADER_CLIENT_CORRELATION_ID, requestId)
                 .addHeader(PURPOSE, purpose).addHeader(HEADER_TYPE, type).addHeader(HEADER_PLATFORM_TENANT_ID, tenant)
                 .addHeader(HEADER_REGISTERING_INSTITUTE_ID, registeringInstitutionId).addHeader(HEADER_PROGRAM_ID, programId)
-                .addHeader(CALLBACK, callbackUrl).addHeader(PAYEE_DFSP_ID, payeeDfspId);
+                .addHeader(CALLBACK, callbackUrl).addHeader(PAYEE_DFSP_ID, payeeDfspId).addHeader(HEADER_PROGRAM_BATCH_ID, programBatchId)
+                .addHeader(HEADER_PROGRAM_INSTITUTION_ID, programInstitutionId);
 
         // the tenant names which workflows run and whose accounts pay: an unknown one ran another tenant's flow, or
         // failed later without naming the header (PHEE-515)
@@ -129,11 +136,13 @@ public class BatchTransactionsController implements BatchTransactions {
                 return getErrorResponse("No file data", "No file was uploaded with the request", HttpServletResponse.SC_BAD_REQUEST);
             }
 
-            String localFileName = fileStorageService.save(multipartFile);
-            Headers headers = headerBuilder.addHeader(FILE_NAME, localFileName).build();
-            log.info("Headers passed: {}", headers.getHeaders());
-
-            CamelApiResponse response = sendRequestToCamel(headers);
+            // a hand-off retried by the programme bank gets the crediting batch it started, not a second one (PHEE-486)
+            CamelApiResponse response = handOffIntakes.once(HandOffIntakes.keyOf(tenant, programBatchId, requestId), () -> {
+                String localFileName = fileStorageService.save(multipartFile);
+                Headers headers = headerBuilder.addHeader(FILE_NAME, localFileName).build();
+                log.info("Headers passed: {}", headers.getHeaders());
+                return sendRequestToCamel(headers);
+            });
             httpServletResponse.setStatus(response.getStatus());
             return response.getBody();
         } else {

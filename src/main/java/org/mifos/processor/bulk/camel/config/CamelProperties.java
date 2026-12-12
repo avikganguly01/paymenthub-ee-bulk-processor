@@ -73,6 +73,27 @@ public final class CamelProperties {
     public static final String PAYEE_PARTY_ID_TYPE = "payeePartyIdType";
     public static final String HEADER_REGISTERING_INSTITUTE_ID = "X-Registering-Institution-ID";
     public static final String HEADER_PROGRAM_ID = "X-Program-ID";
+
+    /**
+     * Sent by connector-bulk when it hands a crediting batch to the payee bank's tenant: the programme batch it was
+     * split from (PHEE-486). Such a batch is paid by this tenant, not handed off again.
+     */
+    public static final String HEADER_PROGRAM_BATCH_ID = "X-Program-Batch-ID";
+
+    /**
+     * Sent with a hand-off, with {@code X-Program-ID}: the registering institution whose programme the crediting batch
+     * pays (PHEE-486). The paying bank pays from that programme's account at the bank. It isn't
+     * {@code X-Registering-Institution-ID}, which would run the paying bank's GovStack flow (its own account lookup).
+     */
+    public static final String HEADER_PROGRAM_INSTITUTION_ID = "X-Program-Institution-ID";
+
+    public static final String PROGRAM_INSTITUTION_ID = "programInstitutionId";
+
+    /** True while init-sub-batch runs for a crediting batch handed to this tenant to pay (PHEE-486). */
+    public static final String HANDED_OFF = "handedOff";
+
+    /** The payment mode whose request and endpoint a sub-batch's rows are sent with (PHEE-486). */
+    public static final String REQUEST_MODE = "requestMode";
     public static final String REGISTERING_INSTITUTE_ID = "registeringInstituteId";
     public static final String PROGRAM_ID = "programId";
     public static final String IS_UPDATED = "isUpdated";

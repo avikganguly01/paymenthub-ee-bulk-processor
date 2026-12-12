@@ -90,7 +90,7 @@ public class SendCallbackWorker extends BaseWorker {
             if (callbackRetry != null) {
                 variables.put(CALLBACK_RETRY, callbackRetry);
             }
-            Object responseCode = exchange.getProperty(CALLBACK_RESPONSE_CODE);
+            Object responseCode = responseCodeFor(exchange.getProperty(CALLBACK_RESPONSE_CODE), callbackSuccess);
             if (responseCode != null) {
                 variables.put(CALLBACK_RESPONSE_CODE, responseCode);
             }
@@ -107,6 +107,22 @@ public class SendCallbackWorker extends BaseWorker {
                     exchange.getProperty(CALLBACK_RESPONSE_CODE));
             client.newCompleteCommand(job.getKey()).variables(variables).send();
         });
+    }
+
+    /** What a callback that got no HTTP answer records as its response code: none was given. */
+    static final int NO_HTTP_ANSWER = 0;
+
+    /**
+     * The response code for the BPMN's gateway after the callback, which compares it and raises an incident on a null
+     * one: the target's answer; {@link #NO_HTTP_ANSWER} for a failed callback that got none (a URL that can't be used,
+     * a target that can't be reached), so the failure takes the retry-exhausted path (PHEE-486). A success without one
+     * leaves it unset, as before.
+     */
+    static Object responseCodeFor(Object answered, Object callbackSuccess) {
+        if (answered != null) {
+            return answered;
+        }
+        return Boolean.TRUE.equals(callbackSuccess) ? null : NO_HTTP_ANSWER;
     }
 
     /**

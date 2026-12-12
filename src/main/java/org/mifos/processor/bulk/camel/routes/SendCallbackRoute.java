@@ -79,6 +79,16 @@ public class SendCallbackRoute extends BaseRouteBuilder {
                     exchange.setProperty(CALLBACK_RETRY, 1);
                     exchange.setProperty(CALLBACK_SUCCESS, true);
                     eliminatePhases(exchange);
+                }).when(exchange -> noCallbackAsked(exchange.getProperty(CALLBACK, String.class))).process(exchange -> {
+                    // nobody asked for a callback, so there's nothing to send: a batch handed off by connector-bulk,
+                    // which polls for its results. It failed the batch once it had paid every row (PHEE-486)
+                    logger.info("Batch {} has no callback URL: no callback sent", exchange.getProperty(BATCH_ID));
+                    eliminatePhases(exchange);
+                    exchange.setProperty(CALLBACK_RETRY, 1);
+                    exchange.setProperty(CALLBACK_SUCCESS, true);
+                    // the BPMN's gateway after the callback tests responseCode, and a null one is an incident; 200, as
+                    // the worker sets when no callback is due yet
+                    exchange.setProperty(CALLBACK_RESPONSE_CODE, 200);
                 }).otherwise().log(LoggingLevel.ERROR, "Callback request was unsuccessful").process(exchange -> {
                     String rejected = exchange.getProperty(CALLBACK_REJECTED, String.class);
                     if (rejected != null) {
@@ -110,6 +120,11 @@ public class SendCallbackRoute extends BaseRouteBuilder {
                     exchange.setProperty(ERROR_DESCRIPTION, callbackFailure(exchange));
                     exchange.setProperty(ERROR_CODE, exchange.getIn().getHeader(Exchange.HTTP_RESPONSE_CODE));
                 });
+    }
+
+    /** Whether the batch asked for no callback: no URL at all. A URL that can't be used is still a failure. */
+    static boolean noCallbackAsked(String callbackUrl) {
+        return callbackUrl == null || callbackUrl.isBlank();
     }
 
     /**
@@ -152,7 +167,7 @@ public class SendCallbackRoute extends BaseRouteBuilder {
         String callbackUrl = exchange.getProperty(CALLBACK, String.class);
         exchange.removeProperty(CALLBACK_TARGET_SCHEME);
         exchange.removeProperty(CALLBACK_REJECTED);
-        if (callbackUrl == null) {
+        if (noCallbackAsked(callbackUrl)) {
             exchange.setProperty(CALLBACK_REJECTED, "no callback URL");
         } else {
             try {
@@ -176,8 +191,8 @@ public class SendCallbackRoute extends BaseRouteBuilder {
     }
 
     /**
-     * The failed batch's callback (PHEE-512): the client was never told that its batch failed. One attempt, no
-     * retry loop: {@link #CALLBACK_SUCCESS} says whether the target answered 2xx, {@link #ERROR_DESCRIPTION} why not.
+     * The failed batch's callback (PHEE-512): the client was never told that its batch failed. One attempt, no retry
+     * loop: {@link #CALLBACK_SUCCESS} says whether the target answered 2xx, {@link #ERROR_DESCRIPTION} why not.
      */
     private void failureCallbackRoute(Set<String> callbackHosts) {
         from(RouteId.SEND_FAILURE_CALLBACK.getValue()).id(RouteId.SEND_FAILURE_CALLBACK.getValue())

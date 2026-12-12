@@ -35,6 +35,12 @@ public class InitSubBatchWorker extends BaseWorker {
     @Autowired
     private ObjectMapper objectMapper;
 
+    /**
+     * How long one job may run: a CLOSEDLOOP sub-batch's account checks take up to their deadline (PHEE-486). Zeebe's
+     * default of 5 minutes handed a long check to another worker while the first was still checking.
+     */
+    static final java.time.Duration JOB_TIMEOUT = java.time.Duration.ofMinutes(10);
+
     // FIXED: Generic-safe, null-safe, no inference issues
     private static List<String> toStringList(Object obj) {
         if (obj == null) {
@@ -133,6 +139,6 @@ public class InitSubBatchWorker extends BaseWorker {
             client.newCompleteCommand(job.getKey()).variables(variables).send().join();
 
             logger.info("Completed INIT_SUB_BATCH worker. Remaining sub-batches: {}", subBatches.size());
-        });
+        }, JOB_TIMEOUT);
     }
 }
