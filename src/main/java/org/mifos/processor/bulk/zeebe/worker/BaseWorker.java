@@ -47,6 +47,12 @@ public abstract class BaseWorker {
         zeebeClient.newWorker().jobType(worker.getValue()).handler(handler).name(worker.getValue()).maxJobsActive(workerMaxJobs).open();
     }
 
+    /** A worker whose jobs may run for {@code timeout} before Zeebe hands them to another worker. */
+    public void newWorker(Worker worker, JobHandler handler, java.time.Duration timeout) {
+        zeebeClient.newWorker().jobType(worker.getValue()).handler(handler).name(worker.getValue()).maxJobsActive(workerMaxJobs)
+                .timeout(timeout).open();
+    }
+
     protected ProducerTemplate producerTemplate() {
         return producerTemplate;
     }
@@ -69,8 +75,8 @@ public abstract class BaseWorker {
     }
 
     /**
-     * From {@link ZeebeProperties} (PHEE-547: these were {@code @Value} fields). Named after the class, so a
-     * subclass's can't override it.
+     * From {@link ZeebeProperties} (PHEE-547: these were {@code @Value} fields). Named after the class, so a subclass's
+     * can't override it.
      */
     @Autowired
     void useZeebePropertiesForBaseWorker(ZeebeProperties zeebe) {

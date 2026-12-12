@@ -1,6 +1,8 @@
 package org.mifos.processor.bulk.zeebe.worker;
 
 import static org.mifos.processor.bulk.camel.config.CamelProperties.CALLBACK_RESPONSE_CODE;
+import static org.mifos.processor.bulk.camel.config.CamelProperties.REGISTERING_INSTITUTE_ID;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.BATCH_FIGURES;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.BATCH_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.CALLBACK;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.CALLBACK_RETRY;
@@ -44,6 +46,8 @@ public class SendCallbackWorker extends BaseWorker {
             exchange.setProperty(BATCH_ID, variables.get(BATCH_ID));
             exchange.setProperty(CLIENT_CORRELATION_ID, variables.get(CLIENT_CORRELATION_ID));
             exchange.setProperty(REJECTED_PAYEES, variables.get(REJECTED_PAYEES));
+            exchange.setProperty(BATCH_FIGURES, variables.get(BATCH_FIGURES));
+            exchange.setProperty(REGISTERING_INSTITUTE_ID, variables.get(REGISTERING_INSTITUTE_ID));
             int maxRetry;
             int completionRate;
             int completionThreshold;
@@ -90,7 +94,7 @@ public class SendCallbackWorker extends BaseWorker {
             if (callbackRetry != null) {
                 variables.put(CALLBACK_RETRY, callbackRetry);
             }
-            Object responseCode = exchange.getProperty(CALLBACK_RESPONSE_CODE);
+            Object responseCode = responseCodeFor(exchange.getProperty(CALLBACK_RESPONSE_CODE), callbackSuccess);
             if (responseCode != null) {
                 variables.put(CALLBACK_RESPONSE_CODE, responseCode);
             }
@@ -107,6 +111,22 @@ public class SendCallbackWorker extends BaseWorker {
                     exchange.getProperty(CALLBACK_RESPONSE_CODE));
             client.newCompleteCommand(job.getKey()).variables(variables).send();
         });
+    }
+
+    /** What a callback that got no HTTP answer records as its response code: none was given. */
+    static final int NO_HTTP_ANSWER = 0;
+
+    /**
+     * The response code for the BPMN's gateway after the callback, which compares it and raises an incident on a null
+     * one: the target's answer; {@link #NO_HTTP_ANSWER} for a failed callback that got none (a URL that can't be used,
+     * a target that can't be reached), so the failure takes the retry-exhausted path (PHEE-486). A success without one
+     * leaves it unset, as before.
+     */
+    static Object responseCodeFor(Object answered, Object callbackSuccess) {
+        if (answered != null) {
+            return answered;
+        }
+        return Boolean.TRUE.equals(callbackSuccess) ? null : NO_HTTP_ANSWER;
     }
 
     /**

@@ -32,4 +32,13 @@ class SendCallbackWorkerVariablesTest {
         assertThatThrownBy(() -> SendCallbackWorker.intVariable(Map.of("completionThreshold", "high"), "completionThreshold", null))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("Job variable completionThreshold is not a number: high");
     }
+
+    /** PHEE-486: the BPMN's gateway after the callback raised an incident on a null response code. */
+    @Test
+    void aFailedCallbackWithNoHttpAnswerRecordsNone_soTheGatewayCanCompareIt() {
+        assertThat(SendCallbackWorker.responseCodeFor(null, false)).isEqualTo(SendCallbackWorker.NO_HTTP_ANSWER);
+        assertThat(SendCallbackWorker.responseCodeFor(null, null)).isEqualTo(SendCallbackWorker.NO_HTTP_ANSWER);
+        assertThat(SendCallbackWorker.responseCodeFor(503, false)).isEqualTo(503);
+        assertThat(SendCallbackWorker.responseCodeFor(null, true)).isNull();
+    }
 }

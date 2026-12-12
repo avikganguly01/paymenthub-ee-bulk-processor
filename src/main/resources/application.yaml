@@ -171,6 +171,16 @@ budget-account:
           identifierType: "MSISDN"
           identifierValue: "0413509790"
 
+# Before a programme's CLOSEDLOOP sub-batch is handed to the bank that pays it, each payee's account and the programme's
+# funds at that bank are checked through the bank's connector-ams-mifosx (PHEE-486). A bank on another Payment Hub:
+# closedloop.banks.<tenant>.ams-url.
+closedloop:
+  checks-enabled: true
+  ams-url: "http://paymenthub-ee-connector-ams-mifosx:70"
+#  banks:
+#    bluebank:
+#      ams-url: "https://ams.bluebank.example"
+
 management:
   endpoint:
     health: 

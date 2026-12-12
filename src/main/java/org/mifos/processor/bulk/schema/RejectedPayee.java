@@ -1,10 +1,11 @@
 package org.mifos.processor.bulk.schema;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 /**
- * A payee the account lookup couldn't resolve, so it was left out of the payment (PHEE-542). The source is told
- * about each one in the batch callback, in the shape of the GovStack spec's failed account lookups
+ * A payee the account lookup couldn't resolve, so it was left out of the payment (PHEE-542). The source is told about
+ * each one in the batch callback, in the shape of the GovStack spec's failed account lookups
  * ({@code api/G2P API YAMLs/BulkValidateAccountResponse.yml}: {@code instructionID}, {@code failureReason}), with an
  * ISO 20022 status ({@code RJCT}) and reason code. The spec names no reason codes; {@code AC03} (invalid creditor
  * account) is Payment Hub's choice for a payee the mapper doesn't know.
@@ -22,10 +23,24 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
  *            the row's amount, so the batch's figures can count the payee as failed (not in the spec's shape)
  * @param currency
  *            the row's currency
+ * @param subBatchId
+ *            the sub-batch the row was in, for a row rejected when its sub-batch was checked before a CLOSEDLOOP
+ *            hand-off, so it's counted in that sub-batch's figures and not again in the batch's own (PHEE-486); left
+ *            out otherwise (not in the spec's shape)
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record RejectedPayee(String instructionID, String payeeFunctionalID, String status, String reasonCode, String failureReason,
-        String amount, String currency) {
+        String amount, String currency, @JsonInclude(JsonInclude.Include.NON_NULL) String subBatchId) {
+
+    public RejectedPayee(String instructionID, String payeeFunctionalID, String status, String reasonCode, String failureReason,
+            String amount, String currency) {
+        this(instructionID, payeeFunctionalID, status, reasonCode, failureReason, amount, currency, null);
+    }
+
+    /** This rejection, of a row in the given sub-batch. */
+    public RejectedPayee inSubBatch(String id) {
+        return new RejectedPayee(instructionID, payeeFunctionalID, status, reasonCode, failureReason, amount, currency, id);
+    }
 
     public static final String NOT_REGISTERED = "The payee is not registered in the account mapper";
 

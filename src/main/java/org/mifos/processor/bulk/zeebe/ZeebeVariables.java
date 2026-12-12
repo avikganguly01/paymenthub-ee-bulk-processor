@@ -132,6 +132,9 @@ public final class ZeebeVariables {
     public static final String NOTE = "note";
     public static final String PARTY_LOOKUP_FSP_ID = "partyLookupFspId";
     public static final String PROGRAM_NAME = "programName";
+
+    /** The programme batch a handed-off crediting batch was split from ({@code X-Program-Batch-ID}, PHEE-486). */
+    public static final String PROGRAM_BATCH_ID = "programBatchId";
     public static final String PAYER_IDENTIFIER_TYPE = "payerIdentifierType";
     public static final String PAYER_IDENTIFIER_VALUE = "payerIdentifier";
     public static final String HEADER_CLIENT_CORRELATION_ID = "X-CorrelationID";
@@ -166,6 +169,9 @@ public final class ZeebeVariables {
     public static final String PARTY_LOOKUP_SUCCESSFUL_TRANSACTION_COUNT = "totalApprovedCount";
     /** The payees the batch account lookup left out, reported to the source in the callback (PHEE-542). */
     public static final String REJECTED_PAYEES = "rejectedPayees";
+
+    /** The batch's figures from its last aggregate, for the GovStack status push ({@code BatchFigures}, PHEE-492). */
+    public static final String BATCH_FIGURES = "batchFigures";
     public static final String REGISTERING_INSTITUTION_ID = "X-Registering-Institution-ID";
     public static final String PAYEE_DFSP_ID = "payeeDfspId";
 

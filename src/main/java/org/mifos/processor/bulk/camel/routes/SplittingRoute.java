@@ -28,7 +28,10 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -78,19 +81,15 @@ public class SplittingRoute extends BaseRouteBuilder {
             logger.info("Number of payeeId {}", distinctPayeeIds.size());
             Boolean isBatchAccountLookupEnabled = (Boolean) exchange.getProperty("batchAccountLookup");
             if (isPartyLookupEnabled && isBatchAccountLookupEnabled) {
-                // Create a map to store transactions for each payeeid
-                Map<String, List<Transaction>> transactionsByPayeeId = new HashMap<>();
-
-                // Split the list based on distinct payeeids
                 Map<String, List<Transaction>> subBatchIdMap = new HashMap<>();
                 List<String> subBatchIdList = new ArrayList<>();
                 Map<Transaction, String> transactionBatchMap = new HashMap<>();
-                for (String payeeId : distinctPayeeIds) {
-                    List<Transaction> transactionsForPayee = transactionList.stream()
-                            .filter(transaction -> payeeId.equals(transaction.getPayeeDfspId())).collect(Collectors.toList());
+                // by payee bank and payment mode: a sub-batch takes its first row's mode, so CLOSEDLOOP and MOJALOOP
+                // rows to one bank in one sub-batch were all paid one way (PHEE-486)
+                for (List<Transaction> transactionsForPayee : byPayeeBankAndMode(transactionList)) {
+                    String payeeId = transactionsForPayee.get(0).getPayeeDfspId();
 
                     String subBatchId = UUID.randomUUID().toString();
-                    transactionsByPayeeId.put(payeeId, transactionsForPayee);
 
                     // Assign batch IDs to transactions and store in a map for easy lookup
                     transactionsForPayee.forEach(transaction -> {
@@ -113,7 +112,7 @@ public class SplittingRoute extends BaseRouteBuilder {
                 exchange.setProperty(RESULT_TRANSACTION_LIST, transactionList);
                 exchange.setProperty(TRANSACTION_LIST, transactionList);
             } else {
-                if (transactionList.size() <= subBatchSize) {
+                if (!needsSplit(transactionList, subBatchSize)) {
                     exchange.setProperty(SUB_BATCH_CREATED, false);
                     exchange.setProperty(SERVER_SUB_BATCH_FILE_NAME_ARRAY, new ArrayList<String>());
                     logger.info("Skipping creating sub batch, as batch size is less than configured sub-batch size");
@@ -123,7 +122,7 @@ public class SplittingRoute extends BaseRouteBuilder {
                 int subBatchCount = 1;
                 CsvSchema csvSchema = csvMapper.schemaFor(Transaction.class);
                 csvSchema = csvSchema.withHeader();
-                for (List<Transaction> subBatchTransactions : subBatches(transactionList, subBatchSize)) {
+                for (List<Transaction> subBatchTransactions : subBatchesByMode(transactionList, subBatchSize)) {
                     String filename = UUID.randomUUID() + "_" + "sub-batch-" + subBatchCount + ".csv";
                     logger.info("SubBatch Id {}", subBatchTransactions.get(0).getBatchId());
 
@@ -226,8 +225,8 @@ public class SplittingRoute extends BaseRouteBuilder {
      * position: once a step had rewritten the file (ordering does, and it's on by default), the values were quoted and
      * the columns in another order, so each request_id kept its quotes (and channel got them as X-CorrelationID), a
      * note with a comma was cut, and program short code, cycle and payee DFSP were read from the wrong columns
-     * (PHEE-507). It sets each row's batch ID to its sub-batch's, as the payee-DFSP path does; the route then
-     * writes them back to the parent file too.
+     * (PHEE-507). It sets each row's batch ID to its sub-batch's, as the payee-DFSP path does; the route then writes
+     * them back to the parent file too.
      */
     static List<List<Transaction>> subBatches(List<Transaction> transactions, int size) {
         if (size < 1) {
@@ -240,6 +239,43 @@ public class SplittingRoute extends BaseRouteBuilder {
             List<Transaction> subBatch = new ArrayList<>(transactions.subList(i, Math.min(i + size, transactions.size())));
             subBatch.forEach(transaction -> transaction.setBatchId(subBatchId));
             subBatches.add(subBatch);
+        }
+        return subBatches;
+    }
+
+    /**
+     * A row's payment mode, as compared for splitting: matched without case, as the configured modes are (and not
+     * trimmed, as they aren't).
+     */
+    static String modeOf(Transaction transaction) {
+        return transaction.getPaymentMode() == null ? "" : transaction.getPaymentMode().toUpperCase(Locale.ROOT);
+    }
+
+    /** The batch's payment modes. */
+    static Set<String> modes(List<Transaction> transactions) {
+        return transactions.stream().map(SplittingRoute::modeOf).collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    /** The rows by payee bank and payment mode, in the order each first appears (PHEE-486). */
+    static List<List<Transaction>> byPayeeBankAndMode(List<Transaction> transactions) {
+        Map<List<String>, List<Transaction>> groups = new LinkedHashMap<>();
+        for (Transaction transaction : transactions) {
+            groups.computeIfAbsent(List.of(String.valueOf(transaction.getPayeeDfspId()), modeOf(transaction)), key -> new ArrayList<>())
+                    .add(transaction);
+        }
+        return new ArrayList<>(groups.values());
+    }
+
+    /** Whether the batch is split: more rows than a sub-batch holds, or more than one payment mode (PHEE-486). */
+    static boolean needsSplit(List<Transaction> transactions, int subBatchSize) {
+        return transactions.size() > subBatchSize || modes(transactions).size() > 1;
+    }
+
+    /** Sub-batches of at most {@code size} rows, each of one payment mode (PHEE-486). */
+    static List<List<Transaction>> subBatchesByMode(List<Transaction> transactions, int size) {
+        List<List<Transaction>> subBatches = new ArrayList<>();
+        for (String mode : modes(transactions)) {
+            subBatches.addAll(subBatches(transactions.stream().filter(t -> mode.equals(modeOf(t))).toList(), size));
         }
         return subBatches;
     }
