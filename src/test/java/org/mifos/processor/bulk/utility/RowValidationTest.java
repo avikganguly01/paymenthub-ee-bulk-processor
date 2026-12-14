@@ -31,7 +31,7 @@ class RowValidationTest {
     }
 
     private static RejectedPayee only(Transaction bad) {
-        RowValidation.Outcome outcome = RowValidation.check(List.of(row(0, t -> {}), bad), mode -> KNOWN.test(mode.toUpperCase()), TYPES);
+        RowValidation.Outcome outcome = RowValidation.check(List.of(row(0, t -> { }), bad), mode -> KNOWN.test(mode.toUpperCase()), TYPES);
         assertThat(outcome.kept()).extracting(Transaction::getRequestId).containsExactly("req-0");
         assertThat(outcome.rejected()).hasSize(1);
         RejectedPayee r = outcome.rejected().get(0);
@@ -42,7 +42,7 @@ class RowValidationTest {
 
     @Test
     void goodRowsAllPass() {
-        RowValidation.Outcome outcome = RowValidation.check(List.of(row(0, t -> {}), row(1, t -> t.setAmount("3")),
+        RowValidation.Outcome outcome = RowValidation.check(List.of(row(0, t -> { }), row(1, t -> t.setAmount("3")),
                 row(2, t -> t.setPaymentMode("mojaloop")), row(3, t -> t.setPayeeIdentifierType("account_id"))),
                 mode -> KNOWN.test(mode.toUpperCase()), TYPES);
         assertThat(outcome.rejected()).isEmpty();
