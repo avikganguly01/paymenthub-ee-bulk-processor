@@ -32,6 +32,15 @@ public class BatchDTO {
 
     private BigDecimal failedAmount;
 
+    /**
+     * Transfers whose outcome is unknown: Payment Hub doesn't know whether the switch committed them, and an operator
+     * has to decide (PHEE-477). Counted in total, not in the other counts. Declared so the batch summary still parses:
+     * this class is unmarshalled strictly, and an unknown field fails the aggregate job.
+     */
+    private Long unknown;
+
+    private BigDecimal unknownAmount;
+
     private String file;
 
     private String notes;
