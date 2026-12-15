@@ -71,7 +71,8 @@ public class AccountLookupCallbackRoute extends BaseRouteBuilder {
             variables.put(PARTY_LOOKUP_SUCCESSFUL_TRANSACTION_AMOUNT, approved.amount().toPlainString());
             variables.put(PARTY_LOOKUP_SUCCESSFUL_TRANSACTION_COUNT, approved.count());
             // the payees left out, for the source's callback (PHEE-542)
-            variables.put(REJECTED_PAYEES, rejected);
+            // with the rows the intake checks left out, if any (PHEE-490)
+            variables.put(REJECTED_PAYEES, InitSubBatchRoute.withRejected(exchange.getProperty(REJECTED_PAYEES), rejected, objectMapper));
             if (!rejected.isEmpty()) {
                 logger.info("Batch account lookup left out {} of {} payees", rejected.size(), transactionList.size());
             }

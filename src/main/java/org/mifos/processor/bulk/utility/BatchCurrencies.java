@@ -12,8 +12,9 @@ import java.util.TreeSet;
 
 /**
  * Checks a batch file's currencies at intake. A batch holds one currency: its totals only mean something in one, and
- * the operations database stores one per batch, as a three-letter code (PHEE-529). Every row must have a valid ISO 4217
- * currency, and they must all be the same one (compared ignoring case).
+ * the operations database stores one per batch, as a three-letter code (PHEE-529). The rows' valid ISO 4217 currencies
+ * must all be the same one (compared ignoring case). A row with a missing or invalid currency doesn't refuse the file:
+ * the row checks leave it out and report it ({@code RowValidation}, PHEE-490).
  *
  * <p>
  * It also reads every row with a CSV parser, so a row that doesn't parse (an unquoted comma, an unterminated quote) is
@@ -35,8 +36,19 @@ public final class BatchCurrencies {
 
     private BatchCurrencies() {}
 
-    /** Null when the file's currencies are acceptable; otherwise why not. */
+    /** Null when the file's currencies are acceptable; otherwise why not. Rows are checked one by one (PHEE-490). */
     public static Rejection check(File file) {
+        return check(file, true);
+    }
+
+    /**
+     * Null when the file's currencies are acceptable; otherwise why not.
+     *
+     * @param rowsChecked
+     *            whether the row checks run ({@code config.row-validation.enabled}): they leave out a row with a
+     *            missing or invalid currency; when they don't run, such a row refuses the file, as before (PHEE-529)
+     */
+    public static Rejection check(File file, boolean rowsChecked) {
         int line = 1;
         try (MappingIterator<String[]> rows = CSV.readerFor(String[].class).with(CsvParser.Feature.WRAP_AS_ARRAY).readValues(file)) {
             if (!rows.hasNext()) {
@@ -59,14 +71,15 @@ public final class BatchCurrencies {
                             "Line " + line + " has " + row.length + " values; the header has " + header.length + ".");
                 }
                 String currency = row[column].trim().toUpperCase(Locale.ROOT);
-                if (currency.isEmpty()) {
-                    return new Rejection("Invalid currency", "Line " + line + " has no currency.");
+                // a row with no currency, or one that isn't ISO 4217, is left out by the row checks and reported; the
+                // rest of the batch goes on (PHEE-490)
+                if (isIsoCode(currency)) {
+                    currencies.add(currency);
+                } else if (!rowsChecked) {
+                    return currency.isEmpty() ? new Rejection("Invalid currency", "Line " + line + " has no currency.")
+                            : new Rejection("Invalid currency",
+                                    "Line " + line + ": " + row[column].trim() + " isn't an ISO 4217 currency code.");
                 }
-                if (!isIsoCode(currency)) {
-                    return new Rejection("Invalid currency",
-                            "Line " + line + ": " + row[column].trim() + " isn't an ISO 4217 currency code.");
-                }
-                currencies.add(currency);
             }
             if (currencies.size() > 1) {
                 return new Rejection("Mixed currencies", "The file has amounts in more than one currency (" + String.join(", ", currencies)

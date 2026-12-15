@@ -110,6 +110,15 @@ config:
     delay: 30 # in seconds
   deduplication:
     enabled: true
+  # Every row of a batch file is checked at intake: required fields, an ISO 4217 currency, a positive amount within
+  # the currency's decimal places, a known payment mode, and a payee identifier type the mode accepts. A row that fails
+  # is left out and reported (RJCT, with a reason code); the rest of the batch goes on (PHEE-490).
+  row-validation:
+    enabled: true
+    # by payment mode; a mode not listed accepts any identifier type
+    payee-identifier-types:
+      MOJALOOP: [MSISDN, ACCOUNT_ID, EMAIL, PERSONAL_ID, BUSINESS, DEVICE, ALIAS, IBAN]
+      CLOSEDLOOP: [MSISDN, ACCOUNT_ID]
 
 callback:
   max-retry: 3

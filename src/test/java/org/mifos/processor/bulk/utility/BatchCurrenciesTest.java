@@ -59,21 +59,32 @@ class BatchCurrenciesTest {
         assertThat(rejection.description()).startsWith("Line 2 can't be read:");
     }
 
+    /**
+     * A row with a missing or invalid currency is the row checks' to leave out, not a reason to refuse the file
+     * (PHEE-490).
+     */
     @Test
-    void aRowWithoutACurrencyIsRefused() throws IOException {
-        BatchCurrencies.Rejection rejection = BatchCurrencies
-                .check(csv(HEADER + "0,r0,closedloop,MSISDN,0495822412,10,USD,x\n1,r1,closedloop,MSISDN,0495822413,5,,y\n"));
-
-        assertThat(rejection.error()).isEqualTo("Invalid currency");
-        assertThat(rejection.description()).isEqualTo("Line 3 has no currency.");
+    void aRowWithoutACurrencyDoesntRefuseTheFile() throws IOException {
+        assertThat(
+                BatchCurrencies.check(csv(HEADER + "0,r0,closedloop,MSISDN,0495822412,10,USD,x\n1,r1,closedloop,MSISDN,0495822413,5,,y\n")))
+                .isNull();
     }
 
     @Test
-    void aCodeThatIsntIsoIsRefused() throws IOException {
-        assertThat(BatchCurrencies.check(csv(HEADER + "0,r0,closedloop,MSISDN,0495822412,10,USDT,x\n")).description())
+    void aCodeThatIsntIsoDoesntRefuseTheFileOrCountAsASecondCurrency() throws IOException {
+        assertThat(BatchCurrencies
+                .check(csv(HEADER + "0,r0,closedloop,MSISDN,0495822412,10,USD,x\n1,r1,closedloop,MSISDN,0495822413,5,USDT,y\n"))).isNull();
+        assertThat(BatchCurrencies.check(csv(HEADER + "0,r0,closedloop,MSISDN,0495822412,10,XYZ,x\n"))).isNull();
+    }
+
+    /** With the row checks off, nothing else would leave such a row out: it refuses the file, as before (PHEE-529). */
+    @Test
+    void withoutRowChecksAMissingOrInvalidCurrencyStillRefusesTheFile() throws IOException {
+        assertThat(BatchCurrencies
+                .check(csv(HEADER + "0,r0,closedloop,MSISDN,0495822412,10,USD,x\n1,r1,closedloop,MSISDN,0495822413,5,,y\n"), false)
+                .description()).isEqualTo("Line 3 has no currency.");
+        assertThat(BatchCurrencies.check(csv(HEADER + "0,r0,closedloop,MSISDN,0495822412,10,USDT,x\n"), false).description())
                 .isEqualTo("Line 2: USDT isn't an ISO 4217 currency code.");
-        assertThat(BatchCurrencies.check(csv(HEADER + "0,r0,closedloop,MSISDN,0495822412,10,XYZ,x\n")).error())
-                .isEqualTo("Invalid currency");
     }
 
     @Test

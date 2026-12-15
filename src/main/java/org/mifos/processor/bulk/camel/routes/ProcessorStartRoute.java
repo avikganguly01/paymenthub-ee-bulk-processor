@@ -23,12 +23,16 @@ import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PARTY_LOOKUP_ENABLED
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.SPLITTING_ENABLED;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.THRESHOLD_DELAY;
 
+import com.fasterxml.jackson.databind.MappingIterator;
+import com.fasterxml.jackson.dataformat.csv.CsvMapper;
+import com.fasterxml.jackson.dataformat.csv.CsvSchema;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +42,7 @@ import org.apache.camel.LoggingLevel;
 import org.apache.tika.Tika;
 import org.json.JSONObject;
 import org.mifos.processor.bulk.config.BudgetAccountConfig;
+import org.mifos.processor.bulk.config.PaymentModeConfiguration;
 import org.mifos.processor.bulk.connectors.service.ProcessorStartRouteService;
 import org.mifos.processor.bulk.file.FileTransferService;
 import org.mifos.processor.bulk.properties.ApplicationProperties;
@@ -45,9 +50,13 @@ import org.mifos.processor.bulk.properties.BatchFlowProperties;
 import org.mifos.processor.bulk.properties.CallbackProperties;
 import org.mifos.processor.bulk.properties.CsvProperties;
 import org.mifos.processor.bulk.properties.PollingApiProperties;
+import org.mifos.processor.bulk.properties.RowValidationProperties;
 import org.mifos.processor.bulk.properties.TenantImplementation;
 import org.mifos.processor.bulk.properties.TenantImplementationProperties;
+import org.mifos.processor.bulk.schema.Transaction;
+import org.mifos.processor.bulk.utility.CsvWriter;
 import org.mifos.processor.bulk.utility.PhaseUtils;
+import org.mifos.processor.bulk.utility.RowValidation;
 import org.mifos.processor.bulk.utility.Utils;
 import org.mifos.processor.bulk.zeebe.ZeebeProcessStarter;
 import org.mifos.processor.bulk.zeebe.worker.WorkerConfig;
@@ -90,6 +99,18 @@ public class ProcessorStartRoute extends BaseRouteBuilder {
 
     private final Logger logger = LoggerFactory.getLogger(this.getClass());
 
+    /** Exchange property: the rows {@link #checkRows} left out, as {@code RejectedPayee}s (PHEE-490). */
+    public static final String INTAKE_REJECTED = "intakeRejectedRows";
+
+    @Autowired(required = false)
+    private RowValidationProperties rowValidation;
+
+    @Autowired
+    private PaymentModeConfiguration paymentModeConfiguration;
+
+    @Autowired
+    private CsvMapper csvMapper;
+
     @Autowired
     PhaseUtils phaseUtils;
 
@@ -124,7 +145,7 @@ public class ProcessorStartRoute extends BaseRouteBuilder {
                     String filename = exchange.getProperty(FILE_NAME, String.class);
                     String fullPath = "/" + filename;
                     exchange.setProperty(LOCAL_FILE_PATH, fullPath);
-                }).to("direct:get-transaction-array")
+                }).process(this::checkRows).to("direct:get-transaction-array")
                 // make sure new data is set under the exchange variable [RESULT_TRANSACTION_LIST]
                 .bean(ProcessorStartRouteService.class, "updateIncomingData").choice()
                 // update only when previous(edit function) makes any changes to data
@@ -202,6 +223,64 @@ public class ProcessorStartRoute extends BaseRouteBuilder {
 
         });
 
+    }
+
+    /**
+     * Checks every row ({@link RowValidation}) before anything reads the amounts: a row that fails is taken out of the
+     * file and kept in {@link #INTAKE_REJECTED} for the batch's rejected payees, and the rest of the batch goes on
+     * (PHEE-490). A malformed amount used to fail the whole upload.
+     */
+    void checkRows(Exchange exchange) throws IOException {
+        exchange.removeProperty(INTAKE_REJECTED);
+        if (rowValidation == null || !rowValidation.enabled()) {
+            return;
+        }
+        String path = exchange.getProperty(LOCAL_FILE_PATH, String.class);
+        RowValidation.Outcome outcome = checkRowsOf(path);
+        if (outcome.rejected().isEmpty()) {
+            return;
+        }
+        logger.info("Row validation left out {} of {} rows", outcome.rejected().size(), outcome.rejected().size() + outcome.kept().size());
+        CsvWriter.writeToCsv(outcome.kept(), Transaction.class, csvMapper, true, path);
+        exchange.setProperty(INTAKE_REJECTED, outcome.rejected());
+    }
+
+    /** Whether every row is checked at intake ({@code config.row-validation.enabled}, PHEE-490). */
+    public boolean rowChecksEnabled() {
+        return rowValidation != null && rowValidation.enabled();
+    }
+
+    /**
+     * Why the file is refused when the row checks would leave none of its rows (up to five rows' reasons), or null.
+     * Such a file is answered 400 at once: started, it would be a batch with nothing to pay (PHEE-490).
+     */
+    public String allRowsRejected(String path) throws IOException {
+        if (!rowChecksEnabled()) {
+            return null;
+        }
+        RowValidation.Outcome outcome = checkRowsOf(path);
+        if (!outcome.kept().isEmpty() || outcome.rejected().isEmpty()) {
+            return null;
+        }
+        StringBuilder why = new StringBuilder("Every row failed the checks:");
+        outcome.rejected().stream().limit(5).forEach(r -> why.append(' ').append(r.instructionID()).append(' ').append(r.reasonCode())
+                .append(" (").append(r.failureReason()).append(");"));
+        if (outcome.rejected().size() > 5) {
+            why.append(" and ").append(outcome.rejected().size() - 5).append(" more");
+        }
+        return why.toString();
+    }
+
+    private RowValidation.Outcome checkRowsOf(String path) throws IOException {
+        List<Transaction> rows = new ArrayList<>();
+        try (FileReader reader = new FileReader(path);
+                MappingIterator<Transaction> values = csvMapper.readerWithSchemaFor(Transaction.class)
+                        .with(CsvSchema.emptySchema().withHeader()).readValues(reader)) {
+            while (values.hasNext()) {
+                rows.add(values.next());
+            }
+        }
+        return RowValidation.check(rows, mode -> paymentModeConfiguration.getByMode(mode) != null, rowValidation.payeeIdentifierTypes());
     }
 
     public boolean verifyData(File file) throws IOException {
@@ -340,8 +419,8 @@ public class ProcessorStartRoute extends BaseRouteBuilder {
     }
 
     /**
-     * From {@link CsvProperties} (PHEE-547: these were {@code @Value} fields). Named after the class, so a
-     * subclass's can't override it.
+     * From {@link CsvProperties} (PHEE-547: these were {@code @Value} fields). Named after the class, so a subclass's
+     * can't override it.
      */
     @Autowired
     void useCsvPropertiesForProcessorStartRoute(CsvProperties csv) {
