@@ -72,6 +72,9 @@ class ShippedConfigBindsTest {
                     assertThat(mapper.accountLookupCallback()).isEqualTo("/accountLookupCallback");
                     assertThat(mapper.batchAccountLookup()).isEqualTo("/accountLookup");
                     assertThat(mapper.batchAccountLookupCallback()).isEqualTo("/batchAccountLookupCallback");
+                    // PHEE-505: an unavailable AMS is retried twice, after 10 s and 20 s
+                    assertThat(mapper.batchLookupMaxAttempts()).isEqualTo(3);
+                    assertThat(mapper.batchLookupRetryDelay()).isEqualTo(java.time.Duration.ofSeconds(10));
                 });
     }
 

@@ -121,6 +121,12 @@ public final class ZeebeVariables {
 
     public static final String INITIATOR_FSP_ID = "initiatorFspId";
     public static final String ACCOUNT_LOOKUP_RETRY_COUNT = "accountLookupRetryCount";
+    /** The batch account lookup's attempt, from 1 (PHEE-505). */
+    public static final String BATCH_ACCOUNT_LOOKUP_ATTEMPT = "batchAccountLookupAttempt";
+    /** The BPMN's retry gateway after the batch lookup callback: true goes back to the lookup after the delay. */
+    public static final String BATCH_ACCOUNT_LOOKUP_RETRY = "batchAccountLookupRetry";
+    /** How long to wait before the next batch lookup attempt, an ISO-8601 duration the BPMN timer reads. */
+    public static final String BATCH_ACCOUNT_LOOKUP_RETRY_DELAY = "batchAccountLookupRetryDelay";
     public static final String ACCOUNT_LOOKUP_FAILED = "accountLookupFailed";
     public static final String ORIGIN_CHANNEL_REQUEST = "originChannelRequest";
     public static final String CALLBACK = "X-CallbackURL";

@@ -4,6 +4,7 @@ import static org.mifos.processor.bulk.camel.config.CamelProperties.CACHED_TRANS
 import static org.mifos.processor.bulk.camel.config.CamelProperties.HEADER_REGISTERING_INSTITUTE_ID;
 import static org.mifos.processor.bulk.camel.config.CamelProperties.REGISTERING_INSTITUTE_ID;
 import static org.mifos.processor.bulk.camel.config.CamelProperties.SERVER_FILE_NAME;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.BATCH_ACCOUNT_LOOKUP_ATTEMPT;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.CALLBACK;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.ERROR_CODE;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.ERROR_DESCRIPTION;
@@ -53,6 +54,8 @@ public class BatchAccountLookupWorker extends BaseWorker {
             String registeringInstituteId = registeringInstituteIdObj != null ? registeringInstituteIdObj.toString() : null;
             logger.info("registeringInstituteId in worker {}", registeringInstituteId);
             variables.put(CACHED_TRANSACTION_ID, job.getKey());
+            // counted here, so a retry after ACCOUNT_VALIDATION_UNAVAILABLE knows which attempt failed (PHEE-505)
+            variables.put(BATCH_ACCOUNT_LOOKUP_ATTEMPT, nextAttempt(variables.get(BATCH_ACCOUNT_LOOKUP_ATTEMPT)));
             exchange.setProperty(HEADER_REGISTERING_INSTITUTE_ID, registeringInstituteId);
             exchange.setProperty(SERVER_FILE_NAME, filename);
             exchange.setProperty(REQUEST_ID, job.getKey());
@@ -77,6 +80,11 @@ public class BatchAccountLookupWorker extends BaseWorker {
             }
             client.newCompleteCommand(job.getKey()).variables(variables).send();
         }));
+    }
+
+    /** The attempt this job makes: 1 the first time, one more than the last attempt on a retry. */
+    static int nextAttempt(Object lastAttempt) {
+        return lastAttempt instanceof Number number ? number.intValue() + 1 : 1;
     }
 
     /**

@@ -163,6 +163,11 @@ identity_account_mapper:
   account_lookup_callback: /accountLookupCallback
   batch_account_lookup: /accountLookup
   batch_account_lookup_callback: /batchAccountLookupCallback
+  # when account-mapper can't reach the AMS (ACCOUNT_VALIDATION_UNAVAILABLE), the batch lookup is tried this many times
+  # in all, waiting this long before the second attempt and twice as long before each later one; then the batch fails
+  # as BATCH_ACCOUNT_LOOKUP_FAILED (PHEE-505)
+  batch_lookup_max_attempts: 3
+  batch_lookup_retry_delay: 10s
 
 bulk_processor:
   hostname : "http://paymenthub-ee-connector-bulk:82"
