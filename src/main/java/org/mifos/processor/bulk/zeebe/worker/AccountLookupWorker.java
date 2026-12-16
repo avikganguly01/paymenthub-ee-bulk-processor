@@ -24,6 +24,7 @@ import org.apache.camel.ProducerTemplate;
 import org.apache.camel.support.DefaultExchange;
 import org.mifos.connector.common.channel.dto.TransactionChannelRequestDTO;
 import org.mifos.connector.common.mojaloop.dto.PartyIdInfo;
+import org.mifos.connector.common.mojaloop.type.IdentifierType;
 import org.mifos.processor.bulk.properties.IdentityAccountMapperProperties;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -63,7 +64,15 @@ public class AccountLookupWorker extends BaseWorker {
             PartyIdInfo requestedParty = isTransactionRequest ? request.getPayer().getPartyIdInfo() : request.getPayee().getPartyIdInfo();
 
             String payeeIdentity = requestedParty.getPartyIdentifier();
-            String paymentModality = requestedParty.getPartyIdType().toString();
+            String paymentModality = paymentModalityFor(requestedParty.getPartyIdType());
+            if (paymentModality == null) {
+                // account-mapper answers an unknown modality as "not found", which would look like an unregistered
+                // payee
+                logger.error("Job {}: no payment modality for party ID type {}", job.getKey(), requestedParty.getPartyIdType());
+                client.newFailCommand(job.getKey()).retries(0)
+                        .errorMessage("No payment modality for party ID type " + requestedParty.getPartyIdType()).send();
+                return;
+            }
 
             Exchange exchange = new DefaultExchange(camelContext);
             exchange.setProperty(HOST, identityAccountMapperProperties.hostname());
@@ -86,4 +95,20 @@ public class AccountLookupWorker extends BaseWorker {
 
     }
 
+    /**
+     * The GovStack payment modality code (spec 7.1.1: 00 bank account, 01 mobile money) for the party's ID type
+     * (PHEE-484). The lookup sent the ID type itself, such as {@code MSISDN}, which isn't a modality.
+     *
+     * @return the code, or null when no modality corresponds to the ID type
+     */
+    static String paymentModalityFor(IdentifierType idType) {
+        if (idType == null) {
+            return null;
+        }
+        return switch (idType) {
+            case ACCOUNT_ID, IBAN -> "00";
+            case MSISDN -> "01";
+            default -> null;
+        };
+    }
 }
