@@ -104,8 +104,8 @@ public class BatchAccountLookupWorker extends BaseWorker {
     }
 
     /**
-     * From {@link BulkProcessorProperties} (PHEE-547: these were {@code @Value} fields). Named after the class,
-     * so a subclass's can't override it.
+     * From {@link BulkProcessorProperties} (PHEE-547: these were {@code @Value} fields). Named after the class, so a
+     * subclass's can't override it.
      */
     @Autowired
     void useBulkProcessorPropertiesForBatchAccountLookupWorker(BulkProcessorProperties bulkProcessor) {

@@ -17,9 +17,9 @@ import org.junit.jupiter.api.io.TempDir;
 import org.mifos.processor.bulk.schema.Transaction;
 
 /**
- * PHEE-507: sub-batches were built from the file's raw lines, split on commas by position. After a step had
- * rewritten the file (ordering, on by default), values were quoted and columns reordered, so request_ids kept their
- * quotes and other fields came from the wrong columns. Sub-batches now come from the rows parsed by header.
+ * PHEE-507: sub-batches were built from the file's raw lines, split on commas by position. After a step had rewritten
+ * the file (ordering, on by default), values were quoted and columns reordered, so request_ids kept their quotes and
+ * other fields came from the wrong columns. Sub-batches now come from the rows parsed by header.
  */
 class SplittingRouteSubBatchTest {
 

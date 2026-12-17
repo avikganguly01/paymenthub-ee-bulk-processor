@@ -61,8 +61,8 @@ public class CamelContextConfig {
     }
 
     /**
-     * From {@link CamelServerProperties} (PHEE-547: these were {@code @Value} fields). Named after the class, so
-     * a subclass's can't override it.
+     * From {@link CamelServerProperties} (PHEE-547: these were {@code @Value} fields). Named after the class, so a
+     * subclass's can't override it.
      */
     @Autowired
     void useCamelServerPropertiesForCamelContextConfig(CamelServerProperties camel) {

@@ -8,8 +8,8 @@ import org.apache.camel.support.DefaultExchange;
 import org.junit.jupiter.api.Test;
 
 /**
- * PHEE-552 review: when the workflow couldn't be started, pollingOutput overwrote the 500 with a 202 and a polling path for
- * a batch that doesn't exist. It leaves the error now.
+ * PHEE-552 review: when the workflow couldn't be started, pollingOutput overwrote the 500 with a 202 and a polling path
+ * for a batch that doesn't exist. It leaves the error now.
  */
 class WorkflowNotStartedTest {
 

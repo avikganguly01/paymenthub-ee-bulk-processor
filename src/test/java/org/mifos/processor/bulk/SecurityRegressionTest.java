@@ -10,8 +10,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * PHEE-515: things removed from the main code that must not come back. A source check, because each lived in a
- * route builder that needs the whole application to start.
+ * PHEE-515: things removed from the main code that must not come back. A source check, because each lived in a route
+ * builder that needs the whole application to start.
  */
 class SecurityRegressionTest {
 

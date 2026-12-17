@@ -8,8 +8,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * {@code zeebe.*}: the gateway and the client's threads and job limits (PHEE-547: five {@code @Value}
- * injections).
+ * {@code zeebe.*}: the gateway and the client's threads and job limits (PHEE-547: five {@code @Value} injections).
  */
 @Validated
 @ConfigurationProperties(prefix = "zeebe")

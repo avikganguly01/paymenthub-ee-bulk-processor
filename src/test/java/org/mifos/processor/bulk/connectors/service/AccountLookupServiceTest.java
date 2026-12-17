@@ -14,8 +14,8 @@ import org.mifos.connector.common.identityaccountmapper.dto.AccountMapperRequest
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * PHEE-511: a non-2xx from account-mapper's batch lookup was only logged, so the worker completed and the batch
- * waited for a callback that never came.
+ * PHEE-511: a non-2xx from account-mapper's batch lookup was only logged, so the worker completed and the batch waited
+ * for a callback that never came.
  */
 class AccountLookupServiceTest {
 

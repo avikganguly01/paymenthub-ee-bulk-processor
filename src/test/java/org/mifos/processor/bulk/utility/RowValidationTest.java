@@ -17,6 +17,9 @@ class RowValidationTest {
     private static final Predicate<String> KNOWN = Set.of("MOJALOOP", "CLOSEDLOOP", "GSMA")::contains;
     private static final Map<String, List<String>> TYPES = Map.of("closedloop", List.of("msisdn", "ACCOUNT_ID"));
 
+    // a named no-op: spotless writes an empty lambda as {}, which checkstyle's WhitespaceAround refuses
+    private static void asIs(Transaction transaction) {}
+
     private static Transaction row(int id, Consumer<Transaction> change) {
         Transaction t = new Transaction();
         t.setId(id);
@@ -31,7 +34,8 @@ class RowValidationTest {
     }
 
     private static RejectedPayee only(Transaction bad) {
-        RowValidation.Outcome outcome = RowValidation.check(List.of(row(0, t -> { }), bad), mode -> KNOWN.test(mode.toUpperCase()), TYPES);
+        RowValidation.Outcome outcome = RowValidation.check(List.of(row(0, RowValidationTest::asIs), bad),
+                mode -> KNOWN.test(mode.toUpperCase()), TYPES);
         assertThat(outcome.kept()).extracting(Transaction::getRequestId).containsExactly("req-0");
         assertThat(outcome.rejected()).hasSize(1);
         RejectedPayee r = outcome.rejected().get(0);
@@ -42,7 +46,7 @@ class RowValidationTest {
 
     @Test
     void goodRowsAllPass() {
-        RowValidation.Outcome outcome = RowValidation.check(List.of(row(0, t -> { }), row(1, t -> t.setAmount("3")),
+        RowValidation.Outcome outcome = RowValidation.check(List.of(row(0, RowValidationTest::asIs), row(1, t -> t.setAmount("3")),
                 row(2, t -> t.setPaymentMode("mojaloop")), row(3, t -> t.setPayeeIdentifierType("account_id"))),
                 mode -> KNOWN.test(mode.toUpperCase()), TYPES);
         assertThat(outcome.rejected()).isEmpty();

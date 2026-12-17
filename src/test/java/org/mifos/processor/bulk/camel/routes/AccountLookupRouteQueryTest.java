@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.Test;
 
 /**
- * PHEE-515 (review): the payee identifier went into a toD endpoint URI as it was, so it could add endpoint
- * options or {{property}} placeholders. It's an encoded query string for a fixed endpoint now.
+ * PHEE-515 (review): the payee identifier went into a toD endpoint URI as it was, so it could add endpoint options or
+ * {{property}} placeholders. It's an encoded query string for a fixed endpoint now.
  */
 class AccountLookupRouteQueryTest {
 

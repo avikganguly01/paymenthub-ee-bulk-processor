@@ -26,8 +26,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.mifos.processor.bulk.schema.SubBatchEntity;
 
 /**
- * PHEE-531: generating a sub-batch's entity summed its amounts with Long.parseLong, so any sub-batch with an
- * amount such as 10.50 threw NumberFormatException and failed the whole batch at splitting.
+ * PHEE-531: generating a sub-batch's entity summed its amounts with Long.parseLong, so any sub-batch with an amount
+ * such as 10.50 threw NumberFormatException and failed the whole batch at splitting.
  */
 class SplittingRouteDecimalAmountTest {
 

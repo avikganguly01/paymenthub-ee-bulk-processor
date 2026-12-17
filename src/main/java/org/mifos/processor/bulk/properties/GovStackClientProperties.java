@@ -5,8 +5,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * {@code gov-stack-client.*}: the header GovStack pub-sub calls carry (PHEE-547: these were {@code @Value}
- * injections).
+ * {@code gov-stack-client.*}: the header GovStack pub-sub calls carry (PHEE-547: these were {@code @Value} injections).
  */
 @Validated
 @ConfigurationProperties(prefix = "gov-stack-client")

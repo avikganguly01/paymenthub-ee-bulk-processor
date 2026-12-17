@@ -14,8 +14,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.mifos.processor.bulk.schema.Transaction;
 
 /**
- * PHEE-507: a payee registered without a banking institution code has no payee DFSP. Splitting reads the rows
- * back from the CSV, where that is "", not null, so the check has to catch both.
+ * PHEE-507: a payee registered without a banking institution code has no payee DFSP. Splitting reads the rows back from
+ * the CSV, where that is "", not null, so the check has to catch both.
  */
 class SplittingRoutePayeeDfspTest {
 

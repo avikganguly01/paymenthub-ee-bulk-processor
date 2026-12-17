@@ -8,8 +8,8 @@ import org.springframework.boot.context.properties.bind.Name;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * {@code cloud.aws.*}: the S3 (MinIO) store for batch files (PHEE-547: five {@code @Value} injections). The
- * credentials come from {@code AWS_ACCESS_KEY} / {@code AWS_SECRET_KEY} through the shipped yaml.
+ * {@code cloud.aws.*}: the S3 (MinIO) store for batch files (PHEE-547: five {@code @Value} injections). The credentials
+ * come from {@code AWS_ACCESS_KEY} / {@code AWS_SECRET_KEY} through the shipped yaml.
  */
 @Validated
 @ConfigurationProperties(prefix = "cloud.aws")
