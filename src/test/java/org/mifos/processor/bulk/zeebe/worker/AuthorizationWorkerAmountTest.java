@@ -41,6 +41,7 @@ class AuthorizationWorkerAmountTest {
                 "greenbank");
         org.assertj.core.api.Assertions.assertThat(headers.getFirst("Platform-TenantId")).isEqualTo("greenbank");
         org.assertj.core.api.Assertions.assertThat(headers.getFirst("X-Client-Correlation-ID")).isEqualTo("4711");
+        org.assertj.core.api.Assertions.assertThat(headers.getContentType()).isEqualTo(org.springframework.http.MediaType.APPLICATION_JSON);
         org.assertj.core.api.Assertions.assertThat(
                 AuthorizationWorker.authorizationHeaders("4711", "http://bp/authorization/callback", null).containsKey("Platform-TenantId"))
                 .isFalse();

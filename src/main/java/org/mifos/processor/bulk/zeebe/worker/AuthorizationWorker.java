@@ -24,6 +24,7 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
@@ -106,6 +107,9 @@ public class AuthorizationWorker extends BaseWorker {
      */
     static HttpHeaders authorizationHeaders(String clientCorrelationId, String callbackUrl, String tenant) {
         HttpHeaders headers = new HttpHeaders();
+        // without it, RestTemplate picks the XML converter (jackson-dataformat-xml is on the classpath) and the
+        // authorizer gets XML (PHEE-493)
+        headers.setContentType(MediaType.APPLICATION_JSON);
         headers.add(X_CLIENT_CORRELATION_ID, clientCorrelationId);
         headers.add(X_CALLBACK_URL, callbackUrl);
         if (tenant != null && !tenant.isBlank()) {
