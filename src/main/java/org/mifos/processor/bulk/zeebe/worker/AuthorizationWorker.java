@@ -5,7 +5,10 @@ import static org.mifos.processor.bulk.zeebe.ZeebeVariables.AUTHORIZATION_ACCEPT
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.AUTHORIZATION_SUCCESSFUL;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.BATCH_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.CLIENT_CORRELATION_ID;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.HEADER_PLATFORM_TENANT_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PARTY_LOOKUP_SUCCESSFUL_TRANSACTION_AMOUNT;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PAYER_IDENTIFIER_TYPE;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.TENANT_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.TOTAL_AMOUNT;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -63,8 +66,10 @@ public class AuthorizationWorker extends BaseWorker {
             String batchId = (String) variables.get(BATCH_ID);
             String clientCorrelationId = Long.toString(job.getKey());
 
-            AuthorizationRequest requestPayload = new AuthorizationRequest(batchId, payerIdentifier, currency, totalBatchAmount);
-            HttpStatus httpStatus = invokeBatchAuthorizationApi(batchId, requestPayload, clientCorrelationId);
+            AuthorizationRequest requestPayload = new AuthorizationRequest(batchId, payerIdentifier, currency, totalBatchAmount,
+                    (String) variables.get(PAYER_IDENTIFIER_TYPE));
+            HttpStatus httpStatus = invokeBatchAuthorizationApi(batchId, requestPayload, clientCorrelationId,
+                    (String) variables.get(TENANT_ID));
 
             logger.info("Httpstatus: {}", httpStatus);
 
@@ -95,16 +100,28 @@ public class AuthorizationWorker extends BaseWorker {
                 + "): no amount to authorize");
     }
 
-    private HttpStatus invokeBatchAuthorizationApi(String batchId, AuthorizationRequest requestPayload, String clientCorrelationId)
-            throws JsonProcessingException {
+    /**
+     * The request's headers. {@code Platform-TenantId} names the payer's bank tenant, where an authorizer that holds
+     * accounts (connector-ams-mifosx, PHEE-493) looks the payer up; mock-payment-schema ignores it.
+     */
+    static HttpHeaders authorizationHeaders(String clientCorrelationId, String callbackUrl, String tenant) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.add(X_CLIENT_CORRELATION_ID, clientCorrelationId);
+        headers.add(X_CALLBACK_URL, callbackUrl);
+        if (tenant != null && !tenant.isBlank()) {
+            headers.add(HEADER_PLATFORM_TENANT_ID, tenant);
+        }
+        return headers;
+    }
+
+    private HttpStatus invokeBatchAuthorizationApi(String batchId, AuthorizationRequest requestPayload, String clientCorrelationId,
+            String tenant) throws JsonProcessingException {
         logger.info("Calling auth API");
         if (StringUtils.isBlank(requestPayload.getAmount())) {
             requestPayload.setAmount("0");
         }
         RestTemplate restTemplate = new RestTemplate();
-        HttpHeaders headers = new HttpHeaders();
-        headers.add(X_CLIENT_CORRELATION_ID, clientCorrelationId);
-        headers.add(X_CALLBACK_URL, callbackURLPath);
+        HttpHeaders headers = authorizationHeaders(clientCorrelationId, callbackURLPath, tenant);
 
         HttpEntity<AuthorizationRequest> requestEntity = new HttpEntity<>(requestPayload, headers);
         String endpoint = mockPaymentSchemaContactPoint + authorizationEndpoint + batchId;
@@ -119,8 +136,8 @@ public class AuthorizationWorker extends BaseWorker {
     }
 
     /**
-     * From {@link MockPaymentSchemaProperties} (PHEE-547: these were {@code @Value} fields). Named after the
-     * class, so a subclass's can't override it.
+     * From {@link MockPaymentSchemaProperties} (PHEE-547: these were {@code @Value} fields). Named after the class, so
+     * a subclass's can't override it.
      */
     @Autowired
     void useMockPaymentSchemaPropertiesForAuthorizationWorker(MockPaymentSchemaProperties mockPaymentSchema) {
@@ -129,8 +146,8 @@ public class AuthorizationWorker extends BaseWorker {
     }
 
     /**
-     * From {@link BatchAuthorizationProperties} (PHEE-547: these were {@code @Value} fields). Named after the
-     * class, so a subclass's can't override it.
+     * From {@link BatchAuthorizationProperties} (PHEE-547: these were {@code @Value} fields). Named after the class, so
+     * a subclass's can't override it.
      */
     @Autowired
     void useBatchAuthorizationPropertiesForAuthorizationWorker(BatchAuthorizationProperties batchAuthorization) {
