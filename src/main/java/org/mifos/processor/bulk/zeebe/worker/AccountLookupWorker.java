@@ -64,15 +64,10 @@ public class AccountLookupWorker extends BaseWorker {
             PartyIdInfo requestedParty = isTransactionRequest ? request.getPayer().getPartyIdInfo() : request.getPayee().getPartyIdInfo();
 
             String payeeIdentity = requestedParty.getPartyIdentifier();
-            String paymentModality = paymentModalityFor(requestedParty.getPartyIdType());
-            if (paymentModality == null) {
-                // account-mapper answers an unknown modality as "not found", which would look like an unregistered
-                // payee
-                logger.error("Job {}: no payment modality for party ID type {}", job.getKey(), requestedParty.getPartyIdType());
-                client.newFailCommand(job.getKey()).retries(0)
-                        .errorMessage("No payment modality for party ID type " + requestedParty.getPartyIdType()).send();
-                return;
-            }
+            String modalityCode = paymentModalityFor(requestedParty.getPartyIdType());
+            // an ID type with no modality (EMAIL, PERSONAL_ID...) is sent as it was: account-mapper answers it "not
+            // found" and the flow takes its failure path; an incident here would stop the payment for an operator
+            String paymentModality = modalityCode != null ? modalityCode : String.valueOf(requestedParty.getPartyIdType());
 
             Exchange exchange = new DefaultExchange(camelContext);
             exchange.setProperty(HOST, identityAccountMapperProperties.hostname());
@@ -99,7 +94,8 @@ public class AccountLookupWorker extends BaseWorker {
      * The GovStack payment modality code (spec 7.1.1: 00 bank account, 01 mobile money) for the party's ID type
      * (PHEE-484). The lookup sent the ID type itself, such as {@code MSISDN}, which isn't a modality.
      *
-     * @return the code, or null when no modality corresponds to the ID type
+     * @return the code, or null when no modality corresponds to the ID type (the caller then sends the ID type, which
+     *         account-mapper answers as not found)
      */
     static String paymentModalityFor(IdentifierType idType) {
         if (idType == null) {
