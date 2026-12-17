@@ -46,4 +46,17 @@ class AuthorizationWorkerAmountTest {
                 AuthorizationWorker.authorizationHeaders("4711", "http://bp/authorization/callback", null).containsKey("Platform-TenantId"))
                 .isFalse();
     }
+
+    // PHEE-493: a batch with no single payer or currency is declined, not sent to the bank with nulls
+    @org.junit.jupiter.api.Test
+    void aBatchWithNoSinglePayerOrCurrencyIsDeclinedWithAReason() {
+        org.assertj.core.api.Assertions.assertThat(AuthorizationWorker.whyUnauthorizable("0413509790", "USD")).isNull();
+        org.assertj.core.api.Assertions.assertThat(AuthorizationWorker.whyUnauthorizable(null, "USD")).contains("no single payer");
+        org.assertj.core.api.Assertions.assertThat(AuthorizationWorker.whyUnauthorizable("0413509790", " ")).contains("no currency");
+
+        java.util.Map<String, Object> declined = AuthorizationWorker.declined("4711", "why");
+        org.assertj.core.api.Assertions.assertThat(declined).containsEntry("authorizationSuccessful", false)
+                .containsEntry("clientCorrelationId", "4711").containsEntry("authorizationFailReason", "why")
+                .containsEntry("authorizationStatus", "N");
+    }
 }

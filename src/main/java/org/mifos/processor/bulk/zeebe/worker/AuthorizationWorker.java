@@ -2,6 +2,9 @@ package org.mifos.processor.bulk.zeebe.worker;
 
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.APPROVED_AMOUNT;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.AUTHORIZATION_ACCEPTED;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.AUTHORIZATION_FAIL_REASON;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.AUTHORIZATION_RESPONSE;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.AUTHORIZATION_STATUS;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.AUTHORIZATION_SUCCESSFUL;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.BATCH_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.CLIENT_CORRELATION_ID;
@@ -15,6 +18,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.util.StringUtils;
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.util.HashMap;
 import java.util.Map;
 import org.mifos.processor.bulk.properties.BatchAuthorizationProperties;
 import org.mifos.processor.bulk.properties.MockPaymentSchemaProperties;
@@ -67,6 +72,20 @@ public class AuthorizationWorker extends BaseWorker {
             String batchId = (String) variables.get(BATCH_ID);
             String clientCorrelationId = Long.toString(job.getKey());
 
+            // no single payer or currency: the payer's bank has nothing to check, so the batch is declined here, by
+            // the same message an N from the bank sends, rather than asking about a null payer (PHEE-493)
+            String unauthorizable = whyUnauthorizable(payerIdentifier, currency);
+            if (unauthorizable != null) {
+                logger.warn("Batch {}: not sent for authorization: {}", batchId, unauthorizable);
+                variables.put(APPROVED_AMOUNT, totalBatchAmount);
+                variables.put(CLIENT_CORRELATION_ID, clientCorrelationId);
+                variables.put(AUTHORIZATION_ACCEPTED, false);
+                client.newCompleteCommand(job.getKey()).variables(variables).send().join();
+                zeebeClient.newPublishMessageCommand().messageName(AUTHORIZATION_RESPONSE).correlationKey(clientCorrelationId)
+                        .timeToLive(Duration.ofMinutes(5)).variables(declined(clientCorrelationId, unauthorizable)).send();
+                return;
+            }
+
             AuthorizationRequest requestPayload = new AuthorizationRequest(batchId, payerIdentifier, currency, totalBatchAmount,
                     (String) variables.get(PAYER_IDENTIFIER_TYPE));
             HttpStatus httpStatus = invokeBatchAuthorizationApi(batchId, requestPayload, clientCorrelationId,
@@ -79,6 +98,28 @@ public class AuthorizationWorker extends BaseWorker {
             variables.put(AUTHORIZATION_ACCEPTED, httpStatus.is2xxSuccessful());
             client.newCompleteCommand(job.getKey()).variables(variables).send();
         });
+    }
+
+    /** Null when the batch names one payer and one currency; otherwise why its payer's bank can't be asked. */
+    static String whyUnauthorizable(String payerIdentifier, String currency) {
+        if (payerIdentifier == null || payerIdentifier.isBlank()) {
+            return "The batch has no single payer (its rows name more than one), so its payer's bank can't authorize it";
+        }
+        if (currency == null || currency.isBlank()) {
+            return "The batch has no currency, so its payer's bank can't authorize it";
+        }
+        return null;
+    }
+
+    /** The variables of a decline, as the authorization callback sets them for an N. */
+    static Map<String, Object> declined(String clientCorrelationId, String reason) {
+        Map<String, Object> declined = new HashMap<>();
+        declined.put(AUTHORIZATION_SUCCESSFUL, false);
+        declined.put(CLIENT_CORRELATION_ID, clientCorrelationId);
+        declined.put(AUTHORIZATION_STATUS, "N");
+        declined.put(AUTHORIZATION_FAIL_REASON, reason);
+        declined.put(APPROVED_AMOUNT, 0);
+        return declined;
     }
 
     /**

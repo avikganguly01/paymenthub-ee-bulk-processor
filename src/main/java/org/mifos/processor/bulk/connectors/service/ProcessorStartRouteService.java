@@ -19,6 +19,7 @@ import static org.mifos.processor.bulk.zeebe.ZeebeVariables.BATCH_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.CALLBACK;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.CALLBACK_URL;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.CLIENT_CORRELATION_ID;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.CURRENCY;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.FILE_NAME;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.IS_FILE_VALID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.NOTE;
@@ -57,6 +58,7 @@ import org.mifos.processor.bulk.properties.CsvProperties;
 import org.mifos.processor.bulk.properties.PollingApiProperties;
 import org.mifos.processor.bulk.schema.Transaction;
 import org.mifos.processor.bulk.utility.BatchCurrencies;
+import org.mifos.processor.bulk.utility.BatchPayer;
 import org.mifos.processor.bulk.utility.PhaseUtils;
 import org.mifos.processor.bulk.zeebe.ZeebeProcessStarter;
 import org.slf4j.Logger;
@@ -302,6 +304,16 @@ public class ProcessorStartRouteService {
         variables.put(PROGRAM_NAME, exchange.getProperty(PROGRAM_NAME));
         variables.put(PAYER_IDENTIFIER_TYPE, exchange.getProperty(PAYER_IDENTIFIER_TYPE));
         variables.put(PAYER_IDENTIFIER_VALUE, exchange.getProperty(PAYER_IDENTIFIER_VALUE));
+        // the batch's payer and currency, which the payer's bank authorizes against (PHEE-493): a programme's account
+        // when one is set above, else the rows' one payer; left unset when the rows name more than one
+        BatchPayer batchPayer = BatchPayer.of(exchange.getProperty(TRANSACTION_LIST, List.class));
+        if (exchange.getProperty(PAYER_IDENTIFIER_VALUE) == null && batchPayer.identifier() != null) {
+            variables.put(PAYER_IDENTIFIER_TYPE, batchPayer.identifierType());
+            variables.put(PAYER_IDENTIFIER_VALUE, batchPayer.identifier());
+        }
+        if (batchPayer.currency() != null) {
+            variables.put(CURRENCY, batchPayer.currency());
+        }
         variables.put(REGISTERING_INSTITUTE_ID, exchange.getProperty(REGISTERING_INSTITUTE_ID));
         variables.put(IS_FILE_VALID, true);
         // rows the intake checks left out (PHEE-490): counted as failed and reported to the source like the payees the
