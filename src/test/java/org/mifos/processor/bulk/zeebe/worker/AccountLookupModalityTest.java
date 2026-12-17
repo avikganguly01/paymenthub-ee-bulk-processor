@@ -16,7 +16,7 @@ class AccountLookupModalityTest {
     }
 
     @Test
-    void anIdTypeWithNoModalitySendsNoLookup() {
+    void anIdTypeWithNoModalityHasNoCode() {
         assertThat(AccountLookupWorker.paymentModalityFor(IdentifierType.EMAIL)).isNull();
         assertThat(AccountLookupWorker.paymentModalityFor(null)).isNull();
     }
