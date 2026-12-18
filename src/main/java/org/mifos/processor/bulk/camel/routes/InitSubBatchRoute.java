@@ -459,7 +459,7 @@ public class InitSubBatchRoute extends BaseRouteBuilder {
     }
 
     /** True for a mode a paying bank pays only on-us, itself, when the batch is handed to it. */
-    static boolean isOnUsOnly(String paymentMode) {
+    public static boolean isOnUsOnly(String paymentMode) {
         return paymentMode != null && ON_US_ONLY_MODES.contains(paymentMode.trim().toUpperCase(Locale.ROOT));
     }
 
@@ -470,7 +470,7 @@ public class InitSubBatchRoute extends BaseRouteBuilder {
      * that isn't a tenant here would refuse the hand-off as a whole; at the fallback tenant each row is refused with
      * its reason instead (the payee isn't its customer, and a CLOSEDLOOP row never goes off-us).
      */
-    static String handOffTenant(String payeeBank, String configured, String tenant, Tenants tenants) {
+    public static String handOffTenant(String payeeBank, String configured, String tenant, Tenants tenants) {
         if (payeeBank != null && !payeeBank.isBlank() && tenants.isConfigured(payeeBank)) {
             return payeeBank;
         }
