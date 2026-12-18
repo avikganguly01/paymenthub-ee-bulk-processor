@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 public abstract class BaseWorker {
 
     @Autowired
-    private ZeebeClient zeebeClient;
+    protected ZeebeClient zeebeClient;
 
     @Autowired
     protected CsvMapper csvMapper;
