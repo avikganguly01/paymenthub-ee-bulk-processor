@@ -1,5 +1,6 @@
 package org.mifos.processor.bulk.zeebe.worker;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
@@ -7,16 +8,23 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import io.camunda.zeebe.client.ZeebeClient;
 import io.camunda.zeebe.client.api.response.ActivatedJob;
 import io.camunda.zeebe.client.api.worker.JobClient;
 import io.camunda.zeebe.client.api.worker.JobHandler;
 import java.util.HashMap;
 import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mifos.processor.bulk.properties.BatchAuthorizationProperties;
+import org.mifos.processor.bulk.properties.BatchAuthorizerSettings;
 import org.mifos.processor.bulk.properties.MockPaymentSchemaProperties;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
@@ -28,6 +36,20 @@ class AuthorizationWorkerNoAuthorizerTest {
     private static final long KEY = 42L;
 
     private final JobClient client = mock(JobClient.class, RETURNS_DEEP_STUBS);
+
+    private final Logger workerLog = (Logger) LoggerFactory.getLogger(AuthorizationWorker.class);
+    private final ListAppender<ILoggingEvent> logged = new ListAppender<>();
+
+    @AfterEach
+    void detachLog() {
+        workerLog.detachAppender(logged);
+    }
+
+    private ListAppender<ILoggingEvent> captureLog() {
+        logged.start();
+        workerLog.addAppender(logged);
+        return logged;
+    }
 
     private static JobHandler handler(boolean authorizationOn) {
         ZeebeClient zeebe = mock(ZeebeClient.class, RETURNS_DEEP_STUBS);
@@ -70,5 +92,31 @@ class AuthorizationWorkerNoAuthorizerTest {
 
         verify(client).newCompleteCommand(KEY);
         verify(client, never()).newFailCommand(anyLong());
+    }
+
+    @Test
+    void withAuthorizationOnAndNoAuthorizerStartupLogsTheIncidentMessageAtError() {
+        ListAppender<ILoggingEvent> log = captureLog();
+
+        handler(true);
+
+        assertThat(log.list).filteredOn(event -> event.getLevel() == Level.ERROR).extracting(ILoggingEvent::getFormattedMessage)
+                .containsExactly(AuthorizationWorker.noAuthorizerMessage());
+    }
+
+    @Test
+    void withAuthorizationOffStartupLogsNoError() {
+        ListAppender<ILoggingEvent> log = captureLog();
+
+        handler(false);
+
+        assertThat(log.list).noneMatch(event -> event.getLevel() == Level.ERROR);
+    }
+
+    @Test
+    void theAuthorizationUrlIsTheAuthorizerThenTheBatchThenTheCommand() {
+        BatchAuthorizerSettings settings = BatchAuthorizerSettings.resolve("http://ams:8080", null, "/batches/", null);
+
+        assertThat(AuthorizationWorker.authorizationUrl(settings, "B1")).isEqualTo("http://ams:8080/batches/B1?command=authorize");
     }
 }

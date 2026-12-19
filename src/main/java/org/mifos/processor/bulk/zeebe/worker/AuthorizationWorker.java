@@ -58,6 +58,11 @@ public class AuthorizationWorker extends BaseWorker {
     public void setup() {
         authorizer = BatchAuthorizerSettings.from(batchAuthorization, oldSettings);
         authorizer.warnings().forEach(logger::warn);
+        // the service still starts, so its other workers run, but says at once why every batch will
+        // raise an incident (PHEE-411)
+        if (workerConfig.isAuthorizationWorkerEnabled && !authorizer.hasAuthorizer()) {
+            logger.error(noAuthorizerMessage());
+        }
         newWorker(Worker.AUTHORIZATION, (client, job) -> {
             logger.info("Job '{}' started from process '{}' with key {}", job.getType(), job.getBpmnProcessId(), job.getKey());
             Map<String, Object> variables = job.getVariablesAsMap();
@@ -178,6 +183,13 @@ public class AuthorizationWorker extends BaseWorker {
         return headers;
     }
 
+    /**
+     * Where a batch's authorization is requested: the authorizer's base URL and path, the batch ID, then the command.
+     */
+    static String authorizationUrl(BatchAuthorizerSettings settings, String batchId) {
+        return settings.contactpoint() + settings.endpoint() + batchId + "?command=authorize";
+    }
+
     private HttpStatus invokeBatchAuthorizationApi(String batchId, AuthorizationRequest requestPayload, String clientCorrelationId,
             String tenant) throws JsonProcessingException {
         logger.info("Calling auth API");
@@ -188,8 +200,7 @@ public class AuthorizationWorker extends BaseWorker {
         HttpHeaders headers = authorizationHeaders(clientCorrelationId, callbackURLPath, tenant);
 
         HttpEntity<AuthorizationRequest> requestEntity = new HttpEntity<>(requestPayload, headers);
-        String endpoint = authorizer.contactpoint() + authorizer.endpoint() + batchId;
-        endpoint = endpoint + "?command=authorize";
+        String endpoint = authorizationUrl(authorizer, batchId);
 
         logger.debug("Auth API request headers: {}", headers);
         logger.info("Batch authorization endpoint: {}", endpoint);

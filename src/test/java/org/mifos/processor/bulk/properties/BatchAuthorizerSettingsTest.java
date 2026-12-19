@@ -70,11 +70,26 @@ class BatchAuthorizerSettingsTest {
                 "BATCH_AUTHORIZATION_CONTACTPOINT", "http://ams", "MOCK_PAYMENT_SCHEMA_CONTACTPOINT", "http://mock"));
 
         assertThat(settings.contactpoint()).isEqualTo("http://ams");
+        assertThat(settings.warnings()).containsExactly(
+                "mock-payment-schema.contactpoint is deprecated and ignored, because batch-authorization.contactpoint is set: remove it");
+    }
+
+    @Test
+    void theOldEndpointEnvironmentVariableStillSetsThePath() {
+        BatchAuthorizerSettings settings = fromEnvironment(Map.of("BATCH_AUTHORIZATION_CALLBACK_URL", "http://bp/authorization/callback",
+                "BATCH_AUTHORIZATION_CONTACTPOINT", "http://ams", "MOCK_PAYMENT_SCHEMA_ENDPOINTS_AUTHORIZATION", "/old/"));
+
+        assertThat(settings.endpoint()).isEqualTo("/old/");
+        assertThat(settings.warnings()).containsExactly(
+                "mock-payment-schema.endpoints.authorization is deprecated and will be removed: set batch-authorization.endpoint instead");
     }
 
     private static BatchAuthorizerSettings fromEnvironment(Map<String, Object> variables) {
         StandardEnvironment environment = new StandardEnvironment();
-        environment.getPropertySources().addFirst(new SystemEnvironmentPropertySource("env", variables));
+        // in place of the real environment, under its name, so the binder maps the variables as it does in a pod
+        // (nested names such as mock-payment-schema.endpoints.authorization need that)
+        environment.getPropertySources().replace(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
+                new SystemEnvironmentPropertySource(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME, variables));
         Binder binder = new Binder(ConfigurationPropertySources.get(environment));
         BatchAuthorizationProperties settings = binder.bindOrCreate("batch-authorization", BatchAuthorizationProperties.class);
         MockPaymentSchemaProperties oldSettings = binder.bindOrCreate("mock-payment-schema", MockPaymentSchemaProperties.class);
