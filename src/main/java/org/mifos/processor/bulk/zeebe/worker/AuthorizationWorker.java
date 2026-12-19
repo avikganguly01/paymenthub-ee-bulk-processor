@@ -22,6 +22,7 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import org.mifos.processor.bulk.properties.BatchAuthorizationProperties;
+import org.mifos.processor.bulk.properties.BatchAuthorizerSettings;
 import org.mifos.processor.bulk.properties.MockPaymentSchemaProperties;
 import org.mifos.processor.bulk.schema.AuthorizationRequest;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,9 +40,12 @@ public class AuthorizationWorker extends BaseWorker {
 
     private String callbackURLPath;
 
-    private String mockPaymentSchemaContactPoint;
+    private BatchAuthorizationProperties batchAuthorization;
 
-    private String authorizationEndpoint;
+    // the deprecated mock-payment-schema.* names, read only as fallbacks (PHEE-411)
+    private MockPaymentSchemaProperties oldSettings;
+
+    private BatchAuthorizerSettings authorizer;
 
     private static final String X_CLIENT_CORRELATION_ID = "X-Client-Correlation-ID";
 
@@ -52,6 +56,8 @@ public class AuthorizationWorker extends BaseWorker {
 
     @Override
     public void setup() {
+        authorizer = BatchAuthorizerSettings.from(batchAuthorization, oldSettings);
+        authorizer.warnings().forEach(logger::warn);
         newWorker(Worker.AUTHORIZATION, (client, job) -> {
             logger.info("Job '{}' started from process '{}' with key {}", job.getType(), job.getBpmnProcessId(), job.getKey());
             Map<String, Object> variables = job.getVariablesAsMap();
@@ -59,6 +65,13 @@ public class AuthorizationWorker extends BaseWorker {
             if (!workerConfig.isAuthorizationWorkerEnabled) {
                 variables.put(AUTHORIZATION_SUCCESSFUL, true);
                 client.newCompleteCommand(job.getKey()).variables(variables).send();
+                return;
+            }
+
+            // no default authorizer any more (it was mock-payment-schema): retrying can't supply one, so the job raises
+            // an incident that names the setting (PHEE-411)
+            if (!authorizer.hasAuthorizer()) {
+                client.newFailCommand(job.getKey()).retries(0).errorMessage(noAuthorizerMessage()).send().join();
                 return;
             }
 
@@ -98,6 +111,12 @@ public class AuthorizationWorker extends BaseWorker {
             variables.put(AUTHORIZATION_ACCEPTED, httpStatus.is2xxSuccessful());
             client.newCompleteCommand(job.getKey()).variables(variables).send();
         });
+    }
+
+    /** The incident's message when authorization is on and no authorizer is configured. */
+    static String noAuthorizerMessage() {
+        return "No batch authorizer is configured (" + BatchAuthorizerSettings.CONTACTPOINT
+                + "): set it, or turn authorization off (config.authorization.enabled)";
     }
 
     /** Null when the batch names one payer and one currency; otherwise why its payer's bank can't be asked. */
@@ -144,7 +163,7 @@ public class AuthorizationWorker extends BaseWorker {
 
     /**
      * The request's headers. {@code Platform-TenantId} names the payer's bank tenant, where an authorizer that holds
-     * accounts (connector-ams-mifosx, PHEE-493) looks the payer up; mock-payment-schema ignores it.
+     * accounts (connector-ams-mifosx, PHEE-493) looks the payer up.
      */
     static HttpHeaders authorizationHeaders(String clientCorrelationId, String callbackUrl, String tenant) {
         HttpHeaders headers = new HttpHeaders();
@@ -169,11 +188,11 @@ public class AuthorizationWorker extends BaseWorker {
         HttpHeaders headers = authorizationHeaders(clientCorrelationId, callbackURLPath, tenant);
 
         HttpEntity<AuthorizationRequest> requestEntity = new HttpEntity<>(requestPayload, headers);
-        String endpoint = mockPaymentSchemaContactPoint + authorizationEndpoint + batchId;
+        String endpoint = authorizer.contactpoint() + authorizer.endpoint() + batchId;
         endpoint = endpoint + "?command=authorize";
 
         logger.debug("Auth API request headers: {}", headers);
-        logger.info("MockPaymentSchema endpoint: {}", endpoint);
+        logger.info("Batch authorization endpoint: {}", endpoint);
         // the payload names the payer: personal data stays out of the log (PHEE-515)
         ResponseEntity<String> responseEntity = restTemplate.exchange(endpoint, HttpMethod.POST, requestEntity, String.class);
         // Spring 6: getStatusCode() returns HttpStatusCode; convert to keep the HttpStatus signature
@@ -181,13 +200,12 @@ public class AuthorizationWorker extends BaseWorker {
     }
 
     /**
-     * From {@link MockPaymentSchemaProperties} (PHEE-547: these were {@code @Value} fields). Named after the class, so
-     * a subclass's can't override it.
+     * The deprecated {@code mock-payment-schema.*} names, read only when the new ones are blank (PHEE-411). Named after
+     * the class, so a subclass's can't override it.
      */
     @Autowired
     void useMockPaymentSchemaPropertiesForAuthorizationWorker(MockPaymentSchemaProperties mockPaymentSchema) {
-        this.mockPaymentSchemaContactPoint = mockPaymentSchema.contactpoint();
-        this.authorizationEndpoint = mockPaymentSchema.endpoints().authorization();
+        this.oldSettings = mockPaymentSchema;
     }
 
     /**
@@ -197,5 +215,6 @@ public class AuthorizationWorker extends BaseWorker {
     @Autowired
     void useBatchAuthorizationPropertiesForAuthorizationWorker(BatchAuthorizationProperties batchAuthorization) {
         this.callbackURLPath = batchAuthorization.callbackUrl();
+        this.batchAuthorization = batchAuthorization;
     }
 }
