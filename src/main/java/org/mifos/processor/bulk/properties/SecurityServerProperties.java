@@ -5,8 +5,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * {@code security-server.*}: the GovStack security server (pub-sub) (PHEE-547: these were {@code @Value}
- * injections).
+ * {@code security-server.*}: the GovStack security server (pub-sub) (PHEE-547: these were {@code @Value} injections).
  */
 @Validated
 @ConfigurationProperties(prefix = "security-server")

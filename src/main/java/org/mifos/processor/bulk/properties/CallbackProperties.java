@@ -5,8 +5,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * {@code callback.*: where a batch's X-CallbackURL may point, and how often a callback is retried} (PHEE-547:
- * these were {@code @Value} injections).
+ * {@code callback.*: where a batch's X-CallbackURL may point, and how often a callback is retried} (PHEE-547: these
+ * were {@code @Value} injections).
  */
 @Validated
 @ConfigurationProperties(prefix = "callback")

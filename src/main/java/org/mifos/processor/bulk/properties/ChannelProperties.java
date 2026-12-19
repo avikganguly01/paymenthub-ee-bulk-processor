@@ -5,8 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * {@code channel.*}: connector-channel, which sub-batches are sent to (PHEE-547: these were {@code @Value}
- * injections).
+ * {@code channel.*}: connector-channel, which sub-batches are sent to (PHEE-547: these were {@code @Value} injections).
  */
 @Validated
 @ConfigurationProperties(prefix = "channel")

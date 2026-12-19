@@ -10,8 +10,8 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * PHEE-511: the BPMN gateway after the batch lookup reads partyLookupFailed, so it's set on success as well as
- * on failure, and a failure says why.
+ * PHEE-511: the BPMN gateway after the batch lookup reads partyLookupFailed, so it's set on success as well as on
+ * failure, and a failure says why.
  */
 class BatchAccountLookupWorkerOutcomeTest {
 

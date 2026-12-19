@@ -7,8 +7,8 @@ import org.junit.jupiter.api.Test;
 import org.mifos.processor.bulk.schema.Transaction;
 
 /**
- * PHEE-507: ordering added to the list it was iterating, so the first new key threw
- * ConcurrentModificationException and every batch failed at ordering, which is on by default.
+ * PHEE-507: ordering added to the list it was iterating, so the first new key threw ConcurrentModificationException and
+ * every batch failed at ordering, which is on by default.
  */
 class OrderingRouteTest {
 

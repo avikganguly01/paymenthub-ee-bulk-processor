@@ -127,8 +127,8 @@ public class ZeebeWorkers {
     }
 
     /**
-     * From {@link ZeebeProperties} (PHEE-547: these were {@code @Value} fields). Named after the class, so a
-     * subclass's can't override it.
+     * From {@link ZeebeProperties} (PHEE-547: these were {@code @Value} fields). Named after the class, so a subclass's
+     * can't override it.
      */
     @Autowired
     void useZeebePropertiesForZeebeWorkers(ZeebeProperties zeebe) {
