@@ -50,11 +50,6 @@ operations-app:
     batch-transaction: "/api/v1/batch/transactions"
     batch-aggregate: "/api/v1/batch/"
 
-mock-payment-schema:
-  contactpoint: "http://paymenthub-ee-connector-mock-payment-schema:8080"
-  endpoints:
-    authorization: "/batches/"
-
 channel:
   hostname: "https://paymenthub-ee-connector-channel:8443"
 
@@ -226,6 +221,13 @@ payment-mode:
 
 batch-authorization:
   callback-url: "${BULK_PROCESSOR_CALLBACK_URL:https://bulk-processor.mifos.gazelle.test/authorization/callback}"
+  # The payer bank's batch authorizer (GovStack getAuthorization), for example connector-ams-mifosx (PHEE-493);
+  # see docs/batch-authorization.md. No default (PHEE-411): with authorization on (config.authorization.enabled)
+  # and this unset, the authorization job raises an incident. The request goes to contactpoint + endpoint + the
+  # batch ID; endpoint defaults to /batches/. The old names, mock-payment-schema.contactpoint and
+  # mock-payment-schema.endpoints.authorization (MOCK_PAYMENT_SCHEMA_CONTACTPOINT), still work for one release with a
+  # deprecation warning; if both are set, these win.
+  contactpoint: ""
 
 pubsub:
   room:

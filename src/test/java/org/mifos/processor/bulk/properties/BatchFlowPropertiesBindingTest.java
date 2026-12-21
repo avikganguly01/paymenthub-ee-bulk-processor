@@ -145,8 +145,9 @@ class BatchFlowPropertiesBindingTest {
         assertThat(kafka.topic().gsma().name()).isEqualTo("gsma");
         assertThat(kafka.topic().gsma().payeeFsp()).isEqualTo("bluebank");
         assertThat(kafka.topic().slcb().name()).isEqualTo("slcb");
-        assertThat(binder.bind("mock-payment-schema", MockPaymentSchemaProperties.class).get().endpoints().authorization())
-                .isEqualTo("/batches/");
+        // PHEE-411: no authorizer by default, and nothing set under the deprecated mock-payment-schema.* names
+        assertThat(binder.bind("batch-authorization", BatchAuthorizationProperties.class).get().contactpoint()).isEmpty();
+        assertThat(binder.bind("mock-payment-schema", MockPaymentSchemaProperties.class).isBound()).isFalse();
         assertThat(binder.bind("camel", CamelServerProperties.class).get().disableSsl()).isFalse();
         assertThat(binder.bind("gov-stack-client", GovStackClientProperties.class).get().headerValue()).isEqualTo("PAYMENT-BB");
         assertThat(binder.bind("channel", ChannelProperties.class).get().hostname())
