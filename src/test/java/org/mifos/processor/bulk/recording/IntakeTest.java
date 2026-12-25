@@ -397,10 +397,7 @@ class IntakeTest extends BulkRecording {
         assertThat(zeebe.started().get(0).bpmnProcessId()).isEqualTo(workflow);
         Map<String, Object> started = new HashMap<>(zeebe.started().get(0).variables());
         assertThat(started.remove("originDate")).isNotNull();
-        // without the part that leads to the uploaded file, see BulkRecording
-        String filename = ((String) started.get("filename")).replaceFirst("^(\\.\\./)+.*/", "");
-        assertThat(bucket.names()).contains(filename);
-        started.put("filename", filename);
+        assertThat(bucket.names()).contains((String) started.get("filename"));
         assertThat(numbered(json(started))).isEqualTo(json(variables));
     }
 

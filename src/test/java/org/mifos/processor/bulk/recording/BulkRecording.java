@@ -34,8 +34,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.mifos.connector.common.worker.WorkerHarness;
 import org.mifos.connector.common.worker.WorkerHarness.Outcome;
-import org.mifos.processor.bulk.file.FileStorageService;
-import org.mifos.processor.bulk.file.FileStorageServiceImpl;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -52,7 +50,6 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.util.LinkedMultiValueMap;
-import org.springframework.web.multipart.MultipartFile;
 
 /**
  * Runs the whole service with WorkerHarness as Zeebe, a map as the bucket and one WireMock as every HTTP service it
@@ -133,23 +130,6 @@ public abstract class BulkRecording {
         @Qualifier("awsStorage")
         BucketInMemory bucketInMemory() {
             return new BucketInMemory();
-        }
-
-        /**
-         * The service reads an uploaded file from the working directory and from "/", which is the same folder only in
-         * its container. The name returned here leads to the file from both.
-         */
-        @Bean
-        @Primary
-        FileStorageService uploads() {
-            return new FileStorageServiceImpl() {
-
-                @Override
-                public String save(MultipartFile file) {
-                    Path saved = Path.of(super.save(file)).toAbsolutePath();
-                    return "../".repeat(saved.getNameCount()) + saved.getRoot().relativize(saved).toString().replace('\\', '/');
-                }
-            };
         }
     }
 

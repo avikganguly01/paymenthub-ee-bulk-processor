@@ -13,6 +13,7 @@ import io.grpc.Status;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mifos.processor.bulk.file.FileStorageService;
+import org.mifos.processor.bulk.intake.BatchIntake;
 import org.mifos.processor.bulk.schema.CamelApiResponse;
 import org.mifos.processor.bulk.utility.Headers;
 import org.mifos.processor.bulk.utility.Tenants;
@@ -31,27 +32,27 @@ class BulkTransferWebTest {
 
     private static final MockMultipartFile CSV = new MockMultipartFile("data", "batch.csv", "text/csv", "id\n0\n".getBytes());
 
-    private BatchIntakeSender sender;
+    private BatchIntake intake;
     private MockMvc mvc;
 
     @BeforeEach
     void setUp() {
         FileStorageService storage = mock(FileStorageService.class);
         when(storage.save(any(MultipartFile.class))).thenReturn("1234_batch.csv");
-        sender = mock(BatchIntakeSender.class);
-        mvc = MockMvcBuilders.standaloneSetup(new BulkTransferController(new Tenants("greenbank"), storage, sender))
+        intake = mock(BatchIntake.class);
+        mvc = MockMvcBuilders.standaloneSetup(new BulkTransferController(new Tenants("greenbank"), storage, intake))
                 .setControllerAdvice(new GlobalExceptionMapper()).build();
     }
 
     @Test
     void thePathsRequestIdAndTheDataPartReachTheIntake() throws Exception {
-        when(sender.send(any())).thenReturn(new CamelApiResponse("{}", 202));
+        when(intake.start(any())).thenReturn(new CamelApiResponse("{}", 202));
 
         mvc.perform(multipart("/bulk/transfer/r1/batch.csv").file(CSV).header("Platform-TenantId", "greenbank"))
                 .andExpect(status().isAccepted());
 
         ArgumentCaptor<Headers> captor = ArgumentCaptor.forClass(Headers.class);
-        verify(sender).send(captor.capture());
+        verify(intake).start(captor.capture());
         assertThat(captor.getValue().getHeaders()).containsEntry("X-CorrelationID", "r1").containsEntry("filename", "1234_batch.csv");
     }
 
@@ -62,7 +63,7 @@ class BulkTransferWebTest {
 
     @Test
     void anUndeployedWorkflowIs412() throws Exception {
-        when(sender.send(any())).thenThrow(new ClientStatusException(Status.NOT_FOUND, null));
+        when(intake.start(any())).thenThrow(new ClientStatusException(Status.NOT_FOUND, null));
 
         mvc.perform(multipart("/bulk/transfer/r1/batch.csv").file(CSV).header("Platform-TenantId", "greenbank"))
                 .andExpect(status().isPreconditionFailed());

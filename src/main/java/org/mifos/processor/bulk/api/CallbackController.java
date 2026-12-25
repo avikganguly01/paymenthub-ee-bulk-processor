@@ -39,7 +39,6 @@ public class CallbackController {
     public ResponseEntity<Object> handleAuthorizationCallback(@RequestBody AuthorizationResponse authResponse)
             throws JsonProcessingException {
         logger.info("Callback received");
-        logger.debug("Auth response: {}", objectMapper.writeValueAsString(authResponse));
         Map<String, Object> variables = new HashMap<>();
 
         boolean isAuthorizationSuccessful = EXPECTED_AUTH_STATUS.equals(authResponse.getStatus());

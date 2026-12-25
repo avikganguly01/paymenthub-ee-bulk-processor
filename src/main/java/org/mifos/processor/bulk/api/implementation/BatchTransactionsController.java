@@ -19,7 +19,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.InetAddress;
 import java.net.URI;
-import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,6 +31,7 @@ import org.mifos.connector.common.interceptor.JWSUtil;
 import org.mifos.processor.bulk.api.definition.BatchTransactions;
 import org.mifos.processor.bulk.file.FileStorageService;
 import org.mifos.processor.bulk.format.RestRequestConvertor;
+import org.mifos.processor.bulk.intake.BatchIntake;
 import org.mifos.processor.bulk.properties.CallbackProperties;
 import org.mifos.processor.bulk.schema.BatchRequestDTO;
 import org.mifos.processor.bulk.schema.CamelApiResponse;
@@ -73,7 +74,7 @@ public class BatchTransactionsController implements BatchTransactions {
     private CsvMapper csvMapper;
 
     @Autowired
-    private BatchIntakeSender batchIntakeSender;
+    private BatchIntake batchIntake;
 
     @SneakyThrows
     @Override
@@ -135,14 +136,13 @@ public class BatchTransactionsController implements BatchTransactions {
             CamelApiResponse response = handOffIntakes.once(HandOffIntakes.keyOf(tenant, programBatchId, requestId), () -> {
                 String localFileName = fileStorageService.save(multipartFile);
                 Headers headers = headerBuilder.addHeader(FILE_NAME, localFileName).build();
-                log.info("Headers passed: {}", headers.getHeaders());
-                return sendRequestToCamel(headers);
+                return batchIntake.start(headers);
             });
             httpServletResponse.setStatus(response.getStatus());
             return response.getBody();
         } else {
             log.info("This is json based request");
-            String jsonString = IOUtils.toString(httpServletRequest.getInputStream(), Charset.defaultCharset());
+            String jsonString = IOUtils.toString(httpServletRequest.getInputStream(), StandardCharsets.UTF_8);
             List<BatchRequestDTO> batchRequestDTOList = objectMapper.readValue(jsonString, new TypeReference<>() {});
             List<Transaction> transactionList = restRequestConvertor.convertListFrom(batchRequestDTOList);
 
@@ -150,7 +150,7 @@ public class BatchTransactionsController implements BatchTransactions {
             CsvWriter.writeToCsv(transactionList, Transaction.class, csvMapper, true, localFileName);
             Headers headers = headerBuilder.addHeader(HEADER_TYPE, "csv").addHeader(FILE_NAME, localFileName).build();
 
-            CamelApiResponse response = sendRequestToCamel(headers);
+            CamelApiResponse response = batchIntake.start(headers);
             httpServletResponse.setStatus(response.getStatus());
             return response.getBody();
         }
@@ -162,10 +162,6 @@ public class BatchTransactionsController implements BatchTransactions {
         httpServletResponse.setStatus(httpServletResponse.SC_BAD_REQUEST);
         return getErrorResponse("File not uploaded", "There was no fie uploaded with the request. " + "Please upload a file and try again.",
                 400);
-    }
-
-    private CamelApiResponse sendRequestToCamel(Headers headers) {
-        return batchIntakeSender.send(headers);
     }
 
     private String getErrorResponse(String information, String description, int code) {
@@ -204,11 +200,7 @@ public class BatchTransactionsController implements BatchTransactions {
     @Override
     public String updateBatchExecution(MultiValueMap<String, Object> executionPayload, String tenant, String requestId) {
 
-        log.info("## BATCH EXECUTION UPDATE - Received execution update request");
-        log.info("## Tenant: {}", tenant);
-        log.info("## Request ID: {}", requestId);
-        log.info("## Payload keys: {}", executionPayload.keySet());
-        log.info("## Payload size: {}", executionPayload.size());
+        log.info("Received a batch execution update");
 
         try {
             // Extract transaction results from payload
@@ -216,10 +208,6 @@ public class BatchTransactionsController implements BatchTransactions {
             String status = getPayloadValue(executionPayload, "status");
             String transactionId = getPayloadValue(executionPayload, "transactionId");
             String batchId = getPayloadValue(executionPayload, "batchId");
-            String subBatchId = getPayloadValue(executionPayload, "subBatchId");
-
-            log.info("## Processing execution update - batchId: {}, subBatchId: {}, transactionId: {}, status: {}", batchId, subBatchId,
-                    transactionId, status);
 
             // TODO: Update transaction status in database/Zeebe workflow
             // For now, just acknowledge receipt
@@ -231,12 +219,10 @@ public class BatchTransactionsController implements BatchTransactions {
             response.put("transactionId", transactionId);
             response.put("status", "ACCEPTED");
 
-            log.info("## BATCH EXECUTION UPDATE - Successfully processed update for transactionId: {}", transactionId);
-
             return response.toString();
 
         } catch (Exception e) {
-            log.error("## BATCH EXECUTION UPDATE - Error processing execution update", e);
+            log.error("Batch execution update failed: {}", e.getClass().getSimpleName());
             JSONObject errorResponse = new JSONObject();
             errorResponse.put("error", "Failed to process execution update");
             errorResponse.put("message", e.getMessage());

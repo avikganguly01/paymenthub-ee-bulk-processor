@@ -9,6 +9,7 @@ import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PURPOSE;
 import org.json.JSONObject;
 import org.mifos.processor.bulk.api.definition.BulkTransfer;
 import org.mifos.processor.bulk.file.FileStorageService;
+import org.mifos.processor.bulk.intake.BatchIntake;
 import org.mifos.processor.bulk.schema.CamelApiResponse;
 import org.mifos.processor.bulk.utility.Headers;
 import org.mifos.processor.bulk.utility.Tenants;
@@ -29,12 +30,12 @@ public class BulkTransferController implements BulkTransfer {
 
     private final Tenants tenants;
     private final FileStorageService fileStorageService;
-    private final BatchIntakeSender batchIntakeSender;
+    private final BatchIntake batchIntake;
 
-    public BulkTransferController(Tenants tenants, FileStorageService fileStorageService, BatchIntakeSender batchIntakeSender) {
+    public BulkTransferController(Tenants tenants, FileStorageService fileStorageService, BatchIntake batchIntake) {
         this.tenants = tenants;
         this.fileStorageService = fileStorageService;
-        this.batchIntakeSender = batchIntakeSender;
+        this.batchIntake = batchIntake;
     }
 
     @Deprecated
@@ -52,7 +53,7 @@ public class BulkTransferController implements BulkTransfer {
         Headers headers = new Headers.HeaderBuilder().addHeader(HEADER_CLIENT_CORRELATION_ID, clientCorrelationId)
                 .addHeader(PURPOSE, purpose).addHeader(HEADER_TYPE, "csv").addHeader(HEADER_PLATFORM_TENANT_ID, tenant)
                 .addHeader(FILE_NAME, localFileName).build();
-        CamelApiResponse response = batchIntakeSender.send(headers);
+        CamelApiResponse response = batchIntake.start(headers);
         return ResponseEntity.status(response.getStatus()).contentType(MediaType.APPLICATION_JSON).body(response.getBody());
     }
 

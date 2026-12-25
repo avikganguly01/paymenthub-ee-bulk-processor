@@ -6,6 +6,9 @@ import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import lombok.extern.slf4j.Slf4j;
 import org.mifos.connector.common.channel.dto.TransactionChannelRequestDTO;
 import org.mifos.connector.common.gsma.dto.Fee;
@@ -42,8 +45,11 @@ public final class Utils {
      * successful (PHEE-507). It throws now, naming both files, and the merge fails.
      */
     public static String mergeCsvFile(String file1, String file2) {
-        try (BufferedWriter out = new BufferedWriter(new FileWriter(file1, true));
-                BufferedReader in = new BufferedReader(new FileReader(file2))) {
+        try (BufferedWriter out = new BufferedWriter(new FileWriter(file1, StandardCharsets.UTF_8, true));
+                BufferedReader in = new BufferedReader(new FileReader(file2, StandardCharsets.UTF_8))) {
+            byte[] first = Files.readAllBytes(Path.of(file1));
+            // without this, file2's first row would be glued to a last line that has no line end
+            boolean unended = first.length > 0 && first[first.length - 1] != '\n';
             String str;
             boolean isFirstLine = true;
             while ((str = in.readLine()) != null) {
@@ -51,6 +57,10 @@ public final class Utils {
                     // used for skipping header writing
                     isFirstLine = false;
                     continue;
+                }
+                if (unended) {
+                    out.write("\n");
+                    unended = false;
                 }
                 out.write(str + "\n");
             }

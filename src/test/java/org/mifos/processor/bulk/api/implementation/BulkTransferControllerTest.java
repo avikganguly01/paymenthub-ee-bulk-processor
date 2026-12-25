@@ -11,6 +11,7 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mifos.processor.bulk.file.FileStorageService;
+import org.mifos.processor.bulk.intake.BatchIntake;
 import org.mifos.processor.bulk.schema.CamelApiResponse;
 import org.mifos.processor.bulk.utility.Headers;
 import org.mifos.processor.bulk.utility.Tenants;
@@ -29,14 +30,14 @@ class BulkTransferControllerTest {
             "id,request_id,payment_mode\n0,r0,MOJALOOP\n".getBytes());
 
     private FileStorageService storage;
-    private BatchIntakeSender sender;
+    private BatchIntake intake;
     private BulkTransferController controller;
 
     @BeforeEach
     void setUp() {
         storage = mock(FileStorageService.class);
-        sender = mock(BatchIntakeSender.class);
-        controller = new BulkTransferController(new Tenants("greenbank, bluebank, redbank"), storage, sender);
+        intake = mock(BatchIntake.class);
+        controller = new BulkTransferController(new Tenants("greenbank, bluebank, redbank"), storage, intake);
         when(storage.save(any(org.springframework.web.multipart.MultipartFile.class))).thenReturn("1234_batch.csv");
     }
 
@@ -48,7 +49,7 @@ class BulkTransferControllerTest {
             assertThat(response.getStatusCode().value()).as("tenant %s", tenant).isEqualTo(400);
             assertThat(response.getBody()).contains("Platform-TenantId");
         }
-        verifyNoInteractions(storage, sender);
+        verifyNoInteractions(storage, intake);
     }
 
     @Test
@@ -57,12 +58,12 @@ class BulkTransferControllerTest {
 
         assertThat(controller.bulkTransfer("r1", "batch.csv", null, null, "p", "greenbank").getStatusCode().value()).isEqualTo(400);
         assertThat(controller.bulkTransfer("r1", "batch.csv", null, empty, "p", "greenbank").getStatusCode().value()).isEqualTo(400);
-        verifyNoInteractions(storage, sender);
+        verifyNoInteractions(storage, intake);
     }
 
     @Test
     void theSavedFileGoesToTheBatchIntakeAsCsvUnderThePathsRequestId() {
-        when(sender.send(any())).thenReturn(new CamelApiResponse("{\"PollingPath\":\"/batch/Summary/b1\"}", 202));
+        when(intake.start(any())).thenReturn(new CamelApiResponse("{\"PollingPath\":\"/batch/Summary/b1\"}", 202));
 
         ResponseEntity<String> response = controller.bulkTransfer("r1", "ignored.csv", null, CSV, "salaries", "greenbank");
 
@@ -75,7 +76,7 @@ class BulkTransferControllerTest {
 
     @Test
     void anXCorrelationIdHeaderTakesThePathsPlace() {
-        when(sender.send(any())).thenReturn(new CamelApiResponse("{}", 202));
+        when(intake.start(any())).thenReturn(new CamelApiResponse("{}", 202));
 
         controller.bulkTransfer("r1", "batch.csv", "corr-9", CSV, "p", "greenbank");
 
@@ -84,7 +85,7 @@ class BulkTransferControllerTest {
 
     @Test
     void aFileTheChecksRefuseGetsTheirStatusNot202() {
-        when(sender.send(any())).thenReturn(new CamelApiResponse("{\"errorInformation\":\"No valid rows\"}", 400));
+        when(intake.start(any())).thenReturn(new CamelApiResponse("{\"errorInformation\":\"No valid rows\"}", 400));
 
         ResponseEntity<String> response = controller.bulkTransfer("r1", "batch.csv", null, CSV, "p", "greenbank");
 
@@ -94,7 +95,7 @@ class BulkTransferControllerTest {
 
     private Map<String, Object> sentHeaders() {
         ArgumentCaptor<Headers> captor = ArgumentCaptor.forClass(Headers.class);
-        verify(sender).send(captor.capture());
+        verify(intake).start(captor.capture());
         return captor.getValue().getHeaders();
     }
 }

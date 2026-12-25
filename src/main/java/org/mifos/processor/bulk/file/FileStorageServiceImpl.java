@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Objects;
 import java.util.UUID;
+import org.apache.commons.io.FilenameUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -21,7 +22,7 @@ public class FileStorageServiceImpl implements FileStorageService {
 
     @Override
     public String save(MultipartFile file) {
-        String filename = UUID.randomUUID() + "_" + Objects.requireNonNull(file.getOriginalFilename());
+        String filename = getUniqueFileName(file.getOriginalFilename());
         logger.info("FileStorageServiceImpl.save() - filename: {}", filename);
         logger.info("FileStorageServiceImpl.save() - file.getSize(): {}", file.getSize());
         logger.info("FileStorageServiceImpl.save() - file.isEmpty(): {}", file.isEmpty());
@@ -31,6 +32,7 @@ public class FileStorageServiceImpl implements FileStorageService {
             long bytesCopied = Files.copy(inputStream, this.root.resolve(filename));
             logger.info("FileStorageServiceImpl.save() - bytesCopied: {}", bytesCopied);
         } catch (Exception e) {
+            this.root.resolve(filename).toFile().delete();
             logger.error("FileStorageServiceImpl.save() - Exception: {}", e.getMessage(), e);
             throw new RuntimeException("Failed to save file: " + e.getMessage(), e);
         }
@@ -60,6 +62,6 @@ public class FileStorageServiceImpl implements FileStorageService {
     }
 
     private String getUniqueFileName(String filename) {
-        return UUID.randomUUID() + "_" + Objects.requireNonNull(filename);
+        return UUID.randomUUID() + "_" + Objects.requireNonNull(FilenameUtils.getName(filename));
     }
 }

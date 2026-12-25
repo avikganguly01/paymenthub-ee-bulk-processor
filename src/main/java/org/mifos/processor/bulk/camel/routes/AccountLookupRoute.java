@@ -12,8 +12,6 @@ import java.nio.charset.StandardCharsets;
 import org.apache.camel.Exchange;
 import org.mifos.processor.bulk.properties.IdentityAccountMapperProperties;
 import org.mifos.processor.bulk.service.BatchAccountLookup;
-import org.mifos.processor.bulk.service.FileProcessingRouteService;
-import org.mifos.processor.bulk.service.FileRouteService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -42,9 +40,9 @@ public class AccountLookupRoute extends BaseRouteBuilder {
                 .log("API Response: ${body}");
 
         from(RouteId.ACCOUNT_LOOKUP.getValue()).id(RouteId.ACCOUNT_LOOKUP.getValue()).log("Starting route " + RouteId.ACCOUNT_LOOKUP.name())
-                .process(exchange -> exchange.setProperty(OVERRIDE_HEADER, true)).bean(FileRouteService.class, "downloadFile")
-                .bean(FileProcessingRouteService.class, "getTxnArray").bean(BatchAccountLookup.class, "doBatchAccountLookup")
-                .bean(FileProcessingRouteService.class, "updateFile").bean(FileRouteService.class, "uploadFile").process(exchange -> {
+                .process(exchange -> exchange.setProperty(OVERRIDE_HEADER, true)).to("direct:download-file")
+                .to("direct:get-transaction-array").bean(BatchAccountLookup.class, "doBatchAccountLookup").to("direct:update-file")
+                .to("direct:upload-file").process(exchange -> {
                     exchange.setProperty(PARTY_LOOKUP_FAILED, false);
                 });
 
