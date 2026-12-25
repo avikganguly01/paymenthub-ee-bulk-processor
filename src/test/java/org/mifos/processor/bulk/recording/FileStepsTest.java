@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -95,22 +97,30 @@ class FileStepsTest extends BulkRecording {
         List<String> subBatches = subBatches(completed);
         String found = subBatches.stream()
                 .map(subBatch -> subBatch.replaceAll(".*_sub-batch-(.*)\\.csv", "$1") + ":"
-                        + bucket.content(subBatch).lines().skip(1).map(row -> " " + row.split(",")[0]).reduce("", String::concat))
+                        + rows(subBatch).stream().map(row -> " " + row.split(",")[0]).reduce("", String::concat))
                 .reduce((some, more) -> some + ", " + more).orElseThrow();
         assertThat(found).isEqualTo(expected);
         assertThat(details(completed)).extracting(details -> details.get("requestFile")).containsExactlyElementsOf(subBatches);
+        assertThat(details(completed)).allSatisfy(details -> assertThat(rows((String) details.get("requestFile")))
+                .allMatch(row -> row.contains((String) details.get("subBatchId"))));
+        assertThat(rows("b.csv"))
+                .containsExactlyElementsOf(subBatches.stream().flatMap(subBatch -> rows(subBatch).stream()).sorted().toList());
         assertThat(bucket.names()).hasSize(subBatches.size() + 1);
     }
 
-    @Test
-    void aSmallBatchOfOneModeIsNotSplit() {
-        String file = HEADER + row(0, "GSMA", "", "") + row(1, "GSMA", "", "") + row(2, "GSMA", "", "") + row(3, "GSMA", "", "")
-                + row(4, "GSMA", "", "");
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            5 | false | {"splittingFailed": false, "subBatchCreated": false, "subBatches": ["b.csv"], "subBatchDetails": []}
+            0 | false | {"splittingFailed": false, "subBatchCreated": false, "subBatches": ["b.csv"], "subBatchDetails": []}
+            0 | true  | {"splittingFailed": false, "subBatchCreated": true, "subBatches": [], "subBatchDetails": []}
+            """)
+    void aSmallBatchOfOneModeIsNotSplit(int rows, boolean batchAccountLookup, String added) {
+        String file = HEADER + IntStream.range(0, rows).mapToObj(id -> row(id, "GSMA", "", "")).collect(Collectors.joining());
         bucket.put("b.csv", file);
+        Map<String, Object> job = after(JOB, Map.of("batchAccountLookup", batchAccountLookup));
 
-        completes("splitting", JOB, """
-                {"splittingFailed": false, "subBatchCreated": false, "subBatches": ["b.csv"], "subBatchDetails": [],
-                 "initSuccessSubBatches": [], "initFailureSubBatches": []}""");
+        assertThat(completed("splitting", job)).containsAllEntriesOf(variables(added))
+                .containsAllEntriesOf(Map.of("initSuccessSubBatches", List.of(), "initFailureSubBatches", List.of()));
 
         assertThat(bucket.content("b.csv")).isEqualTo(file);
         assertThat(bucket.names()).containsExactly("b.csv");
@@ -129,6 +139,15 @@ class FileStepsTest extends BulkRecording {
         assertThat(bucket.content("b.csv")).isEqualTo(HEADER + first + otherAmount);
         assertThat(bucket.content("duplicate_transaction_b.csv"))
                 .isEqualTo(HEADER + "1,r-1,MOJALOOP,MSISDN,27710101998,MSISDN,27710102990,7,USD,\"Duplicate transaction.\",,,,,\n");
+    }
+
+    @Test
+    void today_deduplicateReportsNoDuplicatesInASecondRun() {
+        bucket.put("b.csv", HEADER + row(0, "GSMA", "", "") + row(0, "MOJALOOP", "", ""));
+        Map<String, Object> job = after(JOB, Map.of("deduplicationEnabled", true));
+
+        assertThat(completed("deduplicate", job)).containsEntry("duplicateTransactionCount", 1);
+        assertThat(completed("deduplicate", job)).containsEntry("duplicateTransactionCount", 0).doesNotContainKey("failedTransactionFile");
     }
 
     @Test
@@ -207,10 +226,24 @@ class FileStepsTest extends BulkRecording {
                 .containsEntry("initFailureSubBatches", List.of("Result_Result_f.csv"));
     }
 
+    @Test
+    void today_aLaterMergeThatRunsAgainAddsTheRowsAgain() {
+        bucket.put("m.csv", "h\ns\n");
+        bucket.put("b.csv", "h\nb\n");
+        Map<String, Object> job = after(merge(List.of(), List.of(), List.of()),
+                Map.of("mergeIteration", 2, "mergeFiles", List.of("m.csv", "b.csv")));
+
+        completed("mergeSubBatch", job);
+        completed("mergeSubBatch", job);
+
+        assertThat(bucket.content("m.csv")).isEqualTo("h\ns\nb\nb\n");
+    }
+
     @ParameterizedTest(name = "{0}: {1}")
-    @CsvSource({ "ordering, missing", "ordering, unreachable", "ordering, not a number", "splitting, missing", "splitting, unreachable",
-            "splitting, not a number", "splitting, no bank", "deduplicate, missing", "deduplicate, unreachable",
-            "deduplicate, not a number" })
+    @CsvSource({ "ordering, missing", "ordering, unreachable", "ordering, not a number", "ordering, not stored", "splitting, missing",
+            "splitting, unreachable", "splitting, not a number", "splitting, no bank", "splitting, not stored", "splitting, half stored",
+            "deduplicate, missing", "deduplicate, unreachable", "deduplicate, not a number", "deduplicate, not stored",
+            "deduplicate, half stored" })
     void aStepThatCannotDoItsWorkSaysSoOnItsLastTry(String step, String problem) {
         Map<String, Object> completed = completedOnTheLastTry(step, jobWith(problem));
 
@@ -219,26 +252,32 @@ class FileStepsTest extends BulkRecording {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
-            ordering    | {"orderingFailed": true, "orderedBy": null}
-            splitting   | {"splittingFailed": true, "subBatchCreated": null, "subBatches": null, "subBatchDetails": [], \
-                           "initSuccessSubBatches": [], "initFailureSubBatches": []}
-            deduplicate | {"deduplicationFailed": true, "duplicateTransactionCount": 0}
+            ordering    | missing    | {"orderingFailed": true, "orderedBy": null}
+            splitting   | missing    | {"splittingFailed": true, "subBatchCreated": null, "subBatches": null, "subBatchDetails": [], \
+                                        "initSuccessSubBatches": [], "initFailureSubBatches": []}
+            splitting   | not stored | {"splittingFailed": true, "subBatchCreated": true, "subBatches": [], "subBatchDetails": [], \
+                                        "initSuccessSubBatches": [], "initFailureSubBatches": []}
+            deduplicate | missing    | {"deduplicationFailed": true, "duplicateTransactionCount": 0}
             """)
-    void today_aStepThatFailedAlsoClearsWhatItWouldHaveSet(String step, String added) {
-        Map<String, Object> job = jobWith("missing");
+    void today_aStepThatFailedAlsoClearsWhatItWouldHaveSet(String step, String problem, String added) {
+        Map<String, Object> job = jobWith(problem);
 
         assertThat(json(after(job, completedOnTheLastTry(step, job)))).isEqualTo(json(after(job, variables(added))));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "missing", "unreachable" })
+    @ValueSource(strings = { "missing", "unreachable", "not stored" })
     void aFailedMergeEndsTheMerge(String problem) {
-        bucket.put("Result_s.csv", "h\ns\n");
-        bucket.failNext("unreachable".equals(problem) ? 99 : 0);
-        Map<String, Object> job = after(merge(List.of("s.csv"), List.of(), List.of()),
-                Map.of("mergeIteration", 2, "mergeFiles", List.of("Result_s.csv", "missing.csv")));
+        Map<String, Object> job = laterMergeWith(problem);
 
-        assertThat(completedOnTheLastTry("mergeSubBatch", job)).containsEntry("mergeFailed", true).containsEntry("mergeCompleted", true);
+        assertThat(completedOnTheLastTry("mergeSubBatch", job)).containsEntry("mergeFailed", true).containsEntry("mergeCompleted", true)
+                .doesNotContainKey("resultFile");
+    }
+
+    @Test
+    void today_aFailedMergeCountsItsRunAndRenamesTheSubBatches() {
+        assertThat(completedOnTheLastTry("mergeSubBatch", laterMergeWith("missing"))).containsEntry("mergeIteration", 3)
+                .containsEntry("initSuccessSubBatches", List.of("Result_s.csv"));
     }
 
     @Test
@@ -273,10 +312,14 @@ class FileStepsTest extends BulkRecording {
         /** The rows are given another type, which the step can't write. */
         @Test
         void today_formattingForGsmaAlwaysFails() {
-            completes("formatting", JOB, """
-                    {"formattingFailed": true, "formattingStandard": null}""");
+            assertThat(completedOnTheLastTry("formatting", JOB)).containsEntry("formattingFailed", true);
 
             assertThat(bucket.content("b.csv")).isEqualTo(FILE);
+        }
+
+        @Test
+        void today_aFailedFormattingAlsoClearsItsStandard() {
+            assertThat(completedOnTheLastTry("formatting", JOB)).containsEntry("formattingStandard", null);
         }
 
         @Test
@@ -291,13 +334,24 @@ class FileStepsTest extends BulkRecording {
 
     private Map<String, Object> jobWith(String problem) {
         switch (problem) {
-            case "missing" -> {
-            }
-            case "unreachable" -> bucket.failNext(99);
             case "not a number" -> bucket.put("b.csv", HEADER + row(0, "GSMA", "", "").replace(",7,", ",seven,"));
-            default -> bucket.put("b.csv", HEADER + row(0, "GSMA", "", "a") + row(1, "GSMA", "", ""));
+            case "no bank" -> bucket.put("b.csv", HEADER + row(0, "GSMA", "", "a") + row(1, "GSMA", "", ""));
+            // the same payment twice, by two banks: a duplicate, and two sub-batches
+            case "not stored", "half stored" -> bucket.put("b.csv", HEADER + row(0, "GSMA", "", "a") + row(0, "GSMA", "", "b"));
+            default -> {
+            }
         }
+        breakStorage(problem);
         return after(JOB, Map.of("deduplicationEnabled", true, "batchAccountLookup", true));
+    }
+
+    private Map<String, Object> laterMergeWith(String problem) {
+        bucket.put("m.csv", "h\ns\n");
+        if (!"missing".equals(problem)) {
+            bucket.put("b.csv", "h\nb\n");
+        }
+        breakStorage(problem);
+        return after(merge(List.of("s.csv"), List.of(), List.of()), Map.of("mergeIteration", 2, "mergeFiles", List.of("m.csv", "b.csv")));
     }
 
     private static Map<String, Object> merge(List<String> paid, List<String> failed, List<String> subBatches) {
@@ -316,6 +370,10 @@ class FileStepsTest extends BulkRecording {
     @SuppressWarnings("unchecked")
     private static List<Map<String, Object>> details(Map<String, Object> completed) {
         return (List<Map<String, Object>>) completed.get("subBatchDetails");
+    }
+
+    private List<String> rows(String name) {
+        return bucket.content(name).lines().skip(1).toList();
     }
 
     private String contents(List<String> names) {

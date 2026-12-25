@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import io.grpc.Status;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
@@ -17,9 +15,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mifos.connector.common.worker.WorkerHarness.Message;
 import org.mifos.connector.common.worker.WorkerHarness.Started;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.web.client.TestRestTemplate;
-import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -53,15 +48,22 @@ class IntakeTest extends BulkRecording {
              "orderingEnabled": true, "splittingEnabled": true, "deduplicationEnabled": true, "batchAggregateEnabled": true,
              "formattingEnabled": false, "mergeEnabled": false, "completionThresholdCheckEnabled": false}""");
 
-    @Autowired
-    private TestRestTemplate service;
-
     @Test
     void aFileStartsABatch() {
-        assertAnswer(upload("/batchtransactions", HEADERS, "b.csv", FILE), ACCEPTED);
+        ResponseEntity<String> answer = upload("/batchtransactions", HEADERS, "b.csv", FILE);
 
+        assertAnswer(answer, ACCEPTED);
         assertStarted("bulk_processor-greenbank", STARTED);
+        assertThat(variables(answer.getBody())).containsEntry("PollingPath",
+                "/batch/Summary/" + zeebe.started().get(0).variables().get("batchId"));
         assertThat(uploaded()).isEqualTo(FILE);
+    }
+
+    @Test
+    void today_theHeaderWithThePayeesBankIsIgnored() {
+        upload("/batchtransactions", with(HEADERS, Map.of("payeeDfspId", "bluebank")), "b.csv", FILE);
+
+        assertThat(zeebe.started().get(0).variables()).containsEntry("payeeDfspId", null);
     }
 
     @Test
@@ -89,7 +91,6 @@ class IntakeTest extends BulkRecording {
         assertThat(uploaded()).isEqualTo(HEADER + "0,r-0,GSMA,MSISDN,\"+27710101999\",MSISDN,27710102990,100.10,USD,rent,,,,,\n");
     }
 
-    /** The other steps don't read the note, so the batch is paid all the same. */
     @Test
     void today_aCommaInANoteMarksTheBatchAsInvalid() {
         upload("/batchtransactions", HEADERS, "b.csv", FILE.replace("rent", "\"rent, May\""));
@@ -107,8 +108,10 @@ class IntakeTest extends BulkRecording {
 
     @Test
     void aRepeatedHandOffGetsTheFirstAnswer() {
-        Map<String, String> headers = with(HEADERS, Map.of("X-CorrelationID", "handed-off", "X-Program-Batch-ID", "p-1",
-                "X-Program-Institution-ID", "greenbank", "X-Program-ID", "SocialWelfare"));
+        // the service remembers it, so each run needs another one
+        String id = "c-" + System.nanoTime();
+        Map<String, String> headers = with(HEADERS, Map.of("X-CorrelationID", id, "X-Program-Batch-ID", "p-1", "X-Program-Institution-ID",
+                "greenbank", "X-Program-ID", "SocialWelfare"));
 
         ResponseEntity<String> first = upload("/batchtransactions", headers, "b.csv", FILE);
         ResponseEntity<String> second = upload("/batchtransactions", headers, "b.csv", FILE);
@@ -116,8 +119,8 @@ class IntakeTest extends BulkRecording {
         assertAnswer(first, ACCEPTED);
         assertThat(second.getBody()).isEqualTo(first.getBody());
         assertStarted("bulk_processor-greenbank", after(STARTED, variables("""
-                {"requestId": "handed-off", "clientCorrelationId": "handed-off", "programBatchId": "p-1", "programId": "SocialWelfare",
-                 "programName": "Social Welfare", "payerIdentifier": "0413509790"}""")));
+                {"requestId": "%1$s", "clientCorrelationId": "%1$s", "programBatchId": "p-1", "programId": "SocialWelfare",
+                 "programName": "Social Welfare", "payerIdentifier": "0413509790"}""".formatted(id))));
         assertThat(bucket.names()).hasSize(2).anyMatch(name -> name.matches("handoff-[0-9a-f]{64}\\.json"));
     }
 
@@ -206,31 +209,35 @@ class IntakeTest extends BulkRecording {
         assertThat(bucket.names()).isEmpty();
     }
 
-    @Test
-    void anEmptyFileIsRefused() {
-        assertAnswer(upload("/batchtransactions", HEADERS, "b.csv", ""), """
-                400 application/json
-                {"errorCode": 400, "errorInformation": "No file data", "errorDescription": "No file was uploaded with the request"}""");
-        assertAnswer(upload("/bulk/transfer/c-1/x.csv", HEADERS, "b.csv", ""), """
-                400 application/json
-                {"errorCode": 400, "errorInformation": "File not uploaded",
-                 "errorDescription": "No CSV file was uploaded in the \\"data\\" part"}""");
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            /batchtransactions       | 0      | {"errorCode": 400, "errorInformation": "No file data", \
+            "errorDescription": "No file was uploaded with the request"}
+            /bulk/transfer/c-1/x.csv | 0      | {"errorCode": 400, "errorInformation": "File not uploaded", \
+            "errorDescription": "No CSV file was uploaded in the \\"data\\" part"}
+            /batchtransactions       | 100001 | {"Error Information: ": "File too big", \
+            "Error Description : ": "The file uploaded is too big. Please upload a file and try again."}
+            """, quoteCharacter = '`')
+    void anEmptyOrTooBigFileIsRefused(String path, int bytes, String answer) {
+        assertAnswer(upload(path, HEADERS, "b.csv", (FILE + "x".repeat(100_000)).substring(0, bytes)), "400 application/json\n" + answer);
     }
 
-    @Test
-    void aFileOfMoreThan100000BytesIsRefused() {
-        assertAnswer(upload("/batchtransactions", HEADERS, "b.csv", FILE + "x".repeat(100_000)), """
-                400 application/json
-                {"Error Information: ": "File too big",
-                 "Error Description : ": "The file uploaded is too big. Please upload a file and try again."}""");
-    }
-
-    @Test
-    void today_anUploadWithoutTheFilenameHeaderIsAnError() {
+    @ParameterizedTest
+    @ValueSource(strings = { "filename", "X-CorrelationID" })
+    void today_anUploadWithoutOneOfTheseHeadersIsAnError(String header) {
         Map<String, String> headers = new HashMap<>(HEADERS);
-        headers.remove("filename");
+        headers.remove(header);
 
         assertThat(upload("/batchtransactions", headers, "b.csv", FILE).getStatusCode().value()).isEqualTo(500);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "/batchtransactions, 500", "/authorization/callback, 500", "/batchtransactions/validation, 400" })
+    void today_brokenJsonIsOnlyRefusedByTheValidation(String path, int status) {
+        assertThat(post(path, with(HEADERS, Map.of("Type", "raw")), "{").getStatusCode().value()).isEqualTo(status);
+
+        assertThat(zeebe.started()).isEmpty();
+        assertThat(zeebe.messages()).isEmpty();
     }
 
     @Test
@@ -342,17 +349,30 @@ class IntakeTest extends BulkRecording {
                 {"status": "UP"}""");
     }
 
-    private ResponseEntity<String> upload(String path, Map<String, String> headers, String name, String content) {
-        HttpHeaders sent = new HttpHeaders();
-        headers.forEach(sent::set);
-        ByteArrayResource file = new ByteArrayResource(content.getBytes(StandardCharsets.UTF_8)) {
+    @StepsSwitched
+    static class Switched extends BulkRecording {
 
-            @Override
-            public String getFilename() {
-                return name;
-            }
-        };
-        return service.postForEntity(path, new HttpEntity<>(new LinkedMultiValueMap<>(Map.of("data", List.of(file))), sent), String.class);
+        @Test
+        void theWorkflowIsToldWhichStepsAreOff() {
+            upload("/batchtransactions", HEADERS, "b.csv", FILE);
+
+            assertThat(zeebe.started().get(0).variables()).containsAllEntriesOf(variables("""
+                    {"partyLookupEnabled": false, "approvalEnabled": false, "authorizationEnabled": false, "orderingEnabled": false,
+                     "splittingEnabled": false, "deduplicationEnabled": false, "batchAggregateEnabled": false, "formattingEnabled": true,
+                     "mergeEnabled": true}"""));
+        }
+    }
+
+    @AsShipped
+    static class Shipped extends BulkRecording {
+
+        @Test
+        void aBatchCanNeedAnAuthorizationButNoApproval() {
+            upload("/batchtransactions", HEADERS, "b.csv", FILE);
+
+            assertThat(zeebe.started().get(0).variables()).containsEntry("authorizationEnabled", true).containsEntry("approvalEnabled",
+                    false);
+        }
     }
 
     private ResponseEntity<String> post(String path, Map<String, String> headers, String body) {
@@ -377,7 +397,10 @@ class IntakeTest extends BulkRecording {
         assertThat(zeebe.started().get(0).bpmnProcessId()).isEqualTo(workflow);
         Map<String, Object> started = new HashMap<>(zeebe.started().get(0).variables());
         assertThat(started.remove("originDate")).isNotNull();
-        started.computeIfPresent("filename", (key, path) -> Path.of((String) path).getFileName().toString());
+        // without the part that leads to the uploaded file, see BulkRecording
+        String filename = ((String) started.get("filename")).replaceFirst("^(\\.\\./)+.*/", "");
+        assertThat(bucket.names()).contains(filename);
+        started.put("filename", filename);
         assertThat(numbered(json(started))).isEqualTo(json(variables));
     }
 

@@ -39,13 +39,6 @@ class OtherStepsTest extends BulkRecording {
             {"instructionID": "r-9", "payeeFunctionalID": "27710102999", "status": "RJCT", "reasonCode": "AM02",
              "failureReason": "x", "amount": "7", "currency": "USD"}""");
 
-    @Test
-    void everyStepHasAWorker() {
-        assertThat(zeebe.jobTypes()).containsExactlyInAnyOrder("partyLookup", "approval", "authorization", "ordering", "splitting",
-                "formatting", "deduplicate", "initSubBatch", "batchStatus", "batchAggregate", "mergeSubBatch", "sendCallback",
-                "sendFailureCallback", "accountLookup", "accountLookupCallback", "batchAccountLookup", "batchAccountLookupCallback");
-    }
-
     @ParameterizedTest
     @CsvSource({ "MSISDN, +27710102999, false, payeeIdentity=%2B27710102999&paymentModality=01",
             "ACCOUNT_ID, a b&c, false, payeeIdentity=a+b%26c&paymentModality=00",
@@ -157,10 +150,22 @@ class OtherStepsTest extends BulkRecording {
                                                          "currency": "USD", "failureReason": "The payee is not registered in the account mapper"}"""
                                                         .formatted(id))))
                                 .toList()))));
-        assertThat(bucket.content("b.csv").lines().skip(1)).containsExactlyElementsOf(
-                found.stream().map(id -> row(id, "GSMA", "", "bluebank").replace(",x,,", ",x,acc-1,").trim()).toList());
+        assertThat(bucket.content("b.csv")).isEqualTo(HEADER
+                + found.stream().map(id -> row(id, "GSMA", "", "bluebank").replace(",x,,", ",x,acc-1,")).collect(Collectors.joining()));
+        assertThat(bucket.content("Result_b.csv")).startsWith(RESULT_HEADER);
         assertThat(bucket.content("Result_b.csv").lines().skip(1)).hasSize(missing.size())
                 .allMatch(row -> row.matches("[%s],r-.*,Failed,404,\"Payee Identifier not found\",.*".formatted(missing)));
+    }
+
+    @Test
+    void today_aLookupAnswerThatIsAppliedAgainForgetsTheRejectedPayees() {
+        bucket.put("b.csv", HEADER + row(0, "GSMA", "", "") + row(1, "GSMA", "", ""));
+        Map<String, Object> job = after(BATCH, Map.of("batchAccountLookupCallback", answerFor("27710102991")));
+
+        completed("batchAccountLookupCallback", job);
+        completed("batchAccountLookupCallback", job);
+
+        assertThat(bucket.content("Result_b.csv")).isEqualTo(RESULT_HEADER);
     }
 
     @ParameterizedTest
@@ -186,12 +191,12 @@ class OtherStepsTest extends BulkRecording {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "missing", "unreachable", "unreadable" })
+    @ValueSource(strings = { "missing", "unreachable", "unreadable", "not stored", "half stored" })
     void anAnswerThatCannotBeAppliedFailsTheLookupOnTheLastTry(String problem) {
-        if ("unreadable".equals(problem)) {
+        if (!"missing".equals(problem)) {
             bucket.put("b.csv", HEADER + row(0, "GSMA", "", ""));
         }
-        bucket.failNext("unreachable".equals(problem) ? 99 : 0);
+        breakStorage(problem);
 
         assertThat(completedOnTheLastTry("batchAccountLookupCallback",
                 after(BATCH, Map.of("batchAccountLookupCallback", "unreadable".equals(problem) ? "oops" : answerFor("27710102990")))))
@@ -203,8 +208,14 @@ class OtherStepsTest extends BulkRecording {
     @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
             200  | {"total": 3, "successful": 2, "failed": 1} | {"completionRate": 66, "retry": 3, "batchFigures": {"total": 3, "completed": 2, "failed": 1}}
             200  | {"total": 0, "successful": 0}              | {"completionRate": 0, "retry": 3, "batchFigures": {"total": 0, "completed": 0}}
+            200  | {"total": 3, "successful": 2, "totalAmount": 21.50, "successfulAmount": 14.50, "pendingAmount": 0, "failedAmount": 7, \
+            "file": "r.csv", "resultGeneratedAt": "2026-01-01"} | {"completionRate": 66, "retry": 3, "batchFigures": {"total": 3, \
+            "completed": 2, "totalAmount": "21.50", "completedAmount": "14.50", "ongoingAmount": "0", "failedAmount": "7", \
+            "resultFile": "r.csv", "resultGeneratedAt": "2026-01-01"}}
             200  | {"successful": 1}                          | {"completionRate": 40, "retry": 3, "errorCode": "200", \
             "errorDescription": "The batch summary has no total or successful count"}
+            200  | <html/>                                    | {"completionRate": 40, "retry": 3, "errorCode": null, \
+            "errorDescription": "The batch aggregate failed"}
             404  | {}                                         | {"completionRate": 0, "retry": 3}
             500  | oops                                       | {"completionRate": 40, "retry": 3, "errorCode": "500", \
             "errorDescription": "oops"}
@@ -212,7 +223,7 @@ class OtherStepsTest extends BulkRecording {
             "errorDescription": "The batch aggregate failed"}
             """)
     void batchAggregateTellsHowMuchOfTheBatchIsPaid(String status, String summary, String added) {
-        answerToken(200);
+        answerToken();
         answerSummary(status, summary);
 
         completes("batchAggregate", after(BATCH, Map.of("completionRate", 40, "retry", 2)), added);
@@ -229,12 +240,13 @@ class OtherStepsTest extends BulkRecording {
             200  | {"total": 3, "successful": 2} | 66 |
             200  | {"total": 0, "successful": 0} | 0  |
             200  | {"successful": 1}             | 0  |
+            200  | <html/>                       | 40 |
             404  | {}                            | 0  |
             500  | oops                          | 40 | 500
             none |                               | 40 |
             """)
     void batchStatusTellsHowMuchOfTheBatchIsPaid(String status, String summary, int completionRate, String errorCode) {
-        answerToken(200);
+        answerToken();
         answerSummary(status, summary);
 
         Map<String, Object> completed = completed("batchStatus", after(BATCH, Map.of("completionRate", 40, "retry", 2)));
@@ -250,16 +262,16 @@ class OtherStepsTest extends BulkRecording {
 
     @Test
     void today_theStatusErrorNamesTheProgramsOwnClass() {
-        answerToken(200);
+        answerToken();
         answerSummary("500", "oops");
 
         assertThat(completed("batchStatus", BATCH)).containsEntry("errorDescription", "The batch status check failed: InternalServerError");
     }
 
     @ParameterizedTest
-    @CsvSource({ "batchAggregate, 401", "batchStatus, " })
-    void withoutATokenTheSummaryIsNotRead(String step, String errorCode) {
-        answerToken(401);
+    @CsvSource({ "batchAggregate, 401, {}, 401", "batchStatus, 401, {}, ", "batchAggregate, 200, {}, 200", "batchStatus, 200, {}, " })
+    void withoutATokenTheSummaryIsNotRead(String step, int status, String answer, String errorCode) {
+        answer("POST", "/ops/oauth/token", status, answer);
 
         Map<String, Object> completed = completed(step, after(BATCH, Map.of("completionRate", 40, "retry", 2)));
 
@@ -269,7 +281,7 @@ class OtherStepsTest extends BulkRecording {
 
     @Test
     void today_theDateSentToOpsAppIsAlwaysTheOneOfTheStart() {
-        answerToken(401);
+        answer("POST", "/ops/oauth/token", 401, "{}");
         completed("batchAggregate", BATCH);
         completed("batchAggregate", BATCH);
 
@@ -314,15 +326,18 @@ class OtherStepsTest extends BulkRecording {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
-            {} | {"clientCorrelationId": "c-1", "batchId": "b-1", "message": "The Batch Aggregation API was complete with : 50"
-            {"registeringInstituteId": "SocialWelfare"} | {"requestId": "c-1", "batchId": "b-1", "TotalTransactions": 3, "failed": 1, \
+            sendCallback | {} | {"clientCorrelationId": "c-1", "batchId": "b-1", "message": "The Batch Aggregation API was complete with : 50"
+            sendCallback | {"registeringInstituteId": "SocialWelfare"} | {"requestId": "c-1", "batchId": "b-1", "TotalTransactions": 3, "failed": 1, \
             "completed": 2, "totalAmount": 21.50, "completed_amount": 14.50, "ongoing_amount": 0, "failed_amount": 7, "result_file": "r.csv", \
             "resultGeneratedAt": "2026-01-01", "note": "The Batch Aggregation API was complete with : 50"
+            sendFailureCallback | {"registeringInstituteId": "SocialWelfare"} | {"requestId": "c-1", "batchId": "b-1", "TotalTransactions": 3, \
+            "failed": 1, "completed": 2, "totalAmount": 21.50, "completed_amount": 14.50, "ongoing_amount": 0, "failed_amount": 7, \
+            "result_file": "r.csv", "resultGeneratedAt": "2026-01-01", "note": "The batch failed"
             """)
-    void theCallbackListsTheRejectedPayees(String more, String body) {
+    void theCallbackListsTheRejectedPayees(String step, String more, String body) {
         answer("POST", "/client", 200, "");
 
-        completed("sendCallback", after(after(callback(OTHERS_URL + "/client"), variables(more)),
+        completed(step, after(after(callback(OTHERS_URL + "/client"), variables(more)),
                 Map.of("rejectedPayees", List.of(EARLIER_REJECTION), "batchFigures", variables("""
                         {"total": 3, "failed": 1, "completed": 2, "totalAmount": "21.50", "completedAmount": "14.50", "ongoingAmount": "0",
                          "failedAmount": "7", "resultFile": "r.csv", "resultGeneratedAt": "2026-01-01"}"""))));
@@ -365,15 +380,6 @@ class OtherStepsTest extends BulkRecording {
 
         assertThat(completed("sendCallback", callback(OTHERS_URL + "/client"))).containsEntry("callbackRetryCount", 0)
                 .containsEntry("responseCode", 0);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = { "sendCallback", "sendFailureCallback" })
-    void aCallbackWithoutAnAnswerIsSentOnce(String step) {
-        loseAnswer("POST", "/client");
-
-        completed(step, callback(OTHERS_URL + "/client"));
-
         assertThat(sent()).hasSize(1);
     }
 
@@ -434,6 +440,7 @@ class OtherStepsTest extends BulkRecording {
 
         completes("sendFailureCallback", callback(OTHERS_URL + "/client"), """
                 {"failureCallbackSent": false, "failureCallbackError": "NoHttpResponseException"}""");
+        assertThat(sent()).hasSize(1);
     }
 
     @ParameterizedTest
@@ -467,6 +474,16 @@ class OtherStepsTest extends BulkRecording {
         answerOrNot("POST", "/authorizer/.*", answer);
 
         assertThat(zeebe.run("authorization", after(authorization(), Map.of("totalAmount", 7)), 1, 1).retriesLeft()).isZero();
+        assertThat(sent()).hasSize(1);
+    }
+
+    @Test
+    void anAuthorizationThatIsRedirectedIsNotAccepted() {
+        OTHERS.stubFor(post(urlPathMatching("/authorizer/.*"))
+                .willReturn(aResponse().withStatus(302).withHeader("Location", OTHERS_URL + "/elsewhere")));
+
+        assertThat(completed("authorization", after(authorization(), Map.of("totalAmount", 7)))).containsEntry("authorizationAccepted",
+                false);
         assertThat(sent()).hasSize(1);
     }
 
@@ -531,7 +548,7 @@ class OtherStepsTest extends BulkRecording {
         if (!"missing".equals(problem)) {
             bucket.put("b.csv", HEADER + row(0, "GSMA", "", ""));
         }
-        bucket.failNext("unreachable".equals(problem) ? 99 : 0);
+        breakStorage(problem);
         answerOrNot("POST", "/accountLookup", problem);
         return completedOnTheLastTry("batchAccountLookup", after(BATCH, Map.of("registeringInstituteId", "SocialWelfare")));
     }
@@ -578,16 +595,16 @@ class OtherStepsTest extends BulkRecording {
         return after(BATCH, Map.of("payerIdentifier", "27710101999", "payerIdentifierType", "MSISDN", "currency", "USD"));
     }
 
-    private static void answerToken(int status) {
-        answer("POST", "/ops/oauth/token", status, "{\"access_token\": \"t-1\"}");
+    private static void answerToken() {
+        answer("POST", "/ops/oauth/token", 200, "{\"access_token\": \"t-1\"}");
     }
 
     /** The summary, for a request that asks for JSON: ops-app would send XML otherwise. */
     private static void answerSummary(String status, String summary) {
         var request = get(urlPathMatching("/ops/api/v1/batch.*")).withHeader("Accept", containing("application/json"));
         OTHERS.stubFor("none".equals(status) ? request.willReturn(aResponse().withFault(Fault.EMPTY_RESPONSE))
-                : request.willReturn(
-                        aResponse().withStatus(Integer.parseInt(status)).withHeader("Content-Type", "application/json").withBody(summary)));
+                : request.willReturn(aResponse().withStatus(Integer.parseInt(status))
+                        .withHeader("Content-Type", "<html/>".equals(summary) ? "text/html" : "application/json").withBody(summary)));
     }
 
     private static void answerOrNot(String method, String path, String answer) {

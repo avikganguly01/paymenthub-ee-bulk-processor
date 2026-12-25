@@ -22,15 +22,22 @@ public class BucketInMemory implements FileTransferService {
 
     private final Map<String, byte[]> files = new ConcurrentHashMap<>();
     private final AtomicInteger failures = new AtomicInteger();
+    private final AtomicInteger uploads = new AtomicInteger(Integer.MAX_VALUE);
 
     /** The next calls fail as if the storage couldn't be reached. */
     public void failNext(int calls) {
         failures.set(calls);
     }
 
+    /** This many uploads work, the later ones fail. */
+    public void failUploadsAfter(int uploads) {
+        this.uploads.set(uploads);
+    }
+
     public void clear() {
         files.clear();
         failures.set(0);
+        uploads.set(Integer.MAX_VALUE);
     }
 
     public void put(String name, String content) {
@@ -62,6 +69,9 @@ public class BucketInMemory implements FileTransferService {
     @Override
     public String uploadFile(File file, String bucketName) {
         reach(bucketName);
+        if (uploads.getAndDecrement() <= 0) {
+            throw new SdkClientException("Unable to execute HTTP request");
+        }
         try {
             files.put(file.getName(), Files.readAllBytes(file.toPath()));
             Files.delete(file.toPath());

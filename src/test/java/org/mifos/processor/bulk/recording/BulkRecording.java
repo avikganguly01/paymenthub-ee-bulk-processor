@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -39,12 +40,18 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
@@ -67,18 +74,25 @@ public abstract class BulkRecording {
     @TestPropertySource(properties = { "config.batchAggregate.enable=false", "config.partylookup.enable=false",
             "config.authorization.enabled=false", "config.approval.enable=false", "config.ordering.enable=false",
             "config.splitting.enable=false", "config.formatting.enable=true", "config.formatting.standard=GSMA",
-            "config.mergeback.enable=true", "config.deduplication.enabled=false" })
+            "config.mergeback.enable=true", "config.deduplication.enabled=false", "closedloop.checks-enabled=false" })
     protected @interface StepsSwitched {}
 
-    /** As shipped: no batch authorizer, no callback to a local address, and certificates are checked. */
+    /**
+     * As shipped: no batch authorizer, no callback to a local address, and certificates are checked. Approval is off,
+     * so that a workflow that mixes it up with authorization is noticed.
+     */
     @Retention(RetentionPolicy.RUNTIME)
     @TestPropertySource(properties = { "batch-authorization.contactpoint=", "callback.block-local-addresses=true",
-            "camel.disable-ssl=false" })
+            "camel.disable-ssl=false", "config.approval.enable=false" })
     protected @interface AsShipped {}
 
     /** The first line of a file the service writes. */
     protected static final String HEADER = "id,request_id,payment_mode,payer_identifier_type,payer_identifier,payee_identifier_type,"
             + "payee_identifier,amount,currency,note,account_number,batch_id,cycle,payee_dfsp_id,program_shortcode\n";
+
+    /** The first line of a report of failed rows. */
+    protected static final String RESULT_HEADER = "id,request_id,payment_mode,payer_identifier_type,payer_identifier,payee_identifier_type,"
+            + "payee_identifier,amount,currency,note,program_shortcode,cycle,status,error_code,error_description,batch_id,payee_dfsp_id\n";
 
     // Without http2PlainDisabled, WireMock loses the body of a request that offers to switch to HTTP/2.
     protected static final WireMockServer OTHERS = new WireMockServer(options().dynamicPort().dynamicHttpsPort().http2PlainDisabled(true));
@@ -86,7 +100,7 @@ public abstract class BulkRecording {
     private static final ObjectMapper JSON = new ObjectMapper().enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
             .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, SerializationFeature.INDENT_OUTPUT);
 
-    /** Headers that don't count. */
+    /** Headers that don't count. The one of WireMock's answer comes back with the next row. */
     private static final Set<String> NOT_RECORDED = Set.of("host", "user-agent", "accept", "accept-encoding", "connection",
             "content-length", "transfer-encoding", "matched-stub-id", "x-date");
 
@@ -145,6 +159,9 @@ public abstract class BulkRecording {
     @Autowired
     protected BucketInMemory bucket;
 
+    @Autowired
+    protected TestRestTemplate service;
+
     @DynamicPropertySource
     static void others(DynamicPropertyRegistry registry) {
         registry.add("others.url", () -> OTHERS_URL);
@@ -202,6 +219,29 @@ public abstract class BulkRecording {
                 .map(header -> header.key().toLowerCase(Locale.ROOT) + ": " + String.join(", ", header.values()) + "\n").sorted()
                 .map(header -> JSON_CHARSET.matcher(header).replaceAll("$1")).collect(Collectors.joining());
         return request.getMethod() + " " + request.getUrl() + "\n" + headers + (body.startsWith("{") ? json(parsed(body)) : body);
+    }
+
+    protected ResponseEntity<String> upload(String path, Map<String, String> headers, String name, String content) {
+        HttpHeaders sent = new HttpHeaders();
+        headers.forEach(sent::set);
+        ByteArrayResource file = new ByteArrayResource(content.getBytes(StandardCharsets.UTF_8)) {
+
+            @Override
+            public String getFilename() {
+                return name;
+            }
+        };
+        return service.postForEntity(path, new HttpEntity<>(new LinkedMultiValueMap<>(Map.of("data", List.of(file))), sent), String.class);
+    }
+
+    protected void breakStorage(String problem) {
+        switch (problem) {
+            case "unreachable" -> bucket.failNext(99);
+            case "not stored" -> bucket.failUploadsAfter(0);
+            case "half stored" -> bucket.failUploadsAfter(1);
+            default -> {
+            }
+        }
     }
 
     /** Runs a job that has to complete, and compares the workflow's variables afterwards. */

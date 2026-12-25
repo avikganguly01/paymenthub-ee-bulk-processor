@@ -1,112 +1,40 @@
 {
-  "amount": "7",
-  "creditParty": [
-    {
-      "key": "msisdn",
-      "value": "27710102990"
-    }
-  ],
-  "currency": "USD",
-  "debitParty": [
-    {
-      "key": "msisdn",
-      "value": "27710101999"
-    }
-  ],
-  "descriptionText": "string",
-  "fees": [
-    {
-      "feeCurrency": "USD",
-      "feeType": "string"
-    }
-  ],
-  "geoCode": "37.423825,-122.082900",
+  "amount": "7", "creditParty": [{"key": "msisdn", "value": "27710102990"}], "currency": "USD",
+  "debitParty": [{"key": "msisdn", "value": "27710101999"}], "descriptionText": "string",
+  "fees": [{"feeCurrency": "USD", "feeType": "string"}], "geoCode": "37.423825,-122.082900",
   "internationalTransferInformation": {
-    "deliveryMethod": "directtoaccount",
-    "originCountry": "USA",
-    "quotationReference": "string",
-    "quoteId": "string",
-    "receivingCountry": "USA",
-    "relationshipSender": "string",
-    "remittancePurpose": "string"
+    "deliveryMethod": "directtoaccount", "originCountry": "USA", "quotationReference": "string", "quoteId": "string",
+    "receivingCountry": "USA", "relationshipSender": "string", "remittancePurpose": "string"
   },
   "oneTimeCode": "string",
   "receiverKyc": {
-    "birthCountry": "USA",
-    "contactPhone": "string",
-    "dateOfBirth": "2000-11-20",
-    "emailAddress": "string",
-    "employerName": "string",
-    "gender": "m",
-    "idDocument": [
-      {
-        "expiryDate": "2022-09-28T12:51:19.260+00:00",
-        "idNumber": "string",
-        "idType": "passport",
-        "issueDate": "2022-09-28T12:51:19.260+00:00",
-        "issuer": "string",
-        "issuerCountry": "USA",
-        "issuerPlace": "string"
-      }
-    ],
-    "nationality": "USA",
-    "occupation": "string",
+    "birthCountry": "USA", "contactPhone": "string", "dateOfBirth": "2000-11-20", "emailAddress": "string",
+    "employerName": "string", "gender": "m",
+    "idDocument": [{"expiryDate": "2022-09-28T12:51:19.260+00:00", "idNumber": "string", "idType": "passport",
+      "issueDate": "2022-09-28T12:51:19.260+00:00", "issuer": "string", "issuerCountry": "USA", "issuerPlace": "string"}],
+    "nationality": "USA", "occupation": "string",
     "postalAddress": {
-      "addressLine1": "string",
-      "addressLine2": "string",
-      "addressLine3": "string",
-      "city": "string",
-      "country": "USA",
-      "postalCode": "string",
-      "stateProvince": "string"
+      "addressLine1": "string", "addressLine2": "string", "addressLine3": "string", "city": "string", "country": "USA",
+      "postalCode": "string", "stateProvince": "string"
     },
     "subjectName": {
-      "firstName": "string",
-      "lastName": "string",
-      "middleName": "string",
-      "nativeName": "string",
-      "title": "string"
+      "firstName": "string", "lastName": "string", "middleName": "string", "nativeName": "string", "title": "string"
     }
   },
-  "requestDate": "2022-09-28T12:51:19.260+00:00",
-  "requestingOrganisationTransactionReference": "string",
+  "requestDate": "2022-09-28T12:51:19.260+00:00", "requestingOrganisationTransactionReference": "string",
   "senderKyc": {
-    "birthCountry": "USA",
-    "contactPhone": "string",
-    "dateOfBirth": "2000-11-20",
-    "emailAddress": "string",
-    "employerName": "string",
-    "gender": "m",
-    "idDocument": [
-      {
-        "expiryDate": "2022-09-28T12:51:19.260+00:00",
-        "idNumber": "string",
-        "idType": "passport",
-        "issueDate": "2022-09-28T12:51:19.260+00:00",
-        "issuer": "string",
-        "issuerCountry": "USA",
-        "issuerPlace": "string"
-      }
-    ],
-    "nationality": "USA",
-    "occupation": "string",
+    "birthCountry": "USA", "contactPhone": "string", "dateOfBirth": "2000-11-20", "emailAddress": "string",
+    "employerName": "string", "gender": "m",
+    "idDocument": [{"expiryDate": "2022-09-28T12:51:19.260+00:00", "idNumber": "string", "idType": "passport",
+      "issueDate": "2022-09-28T12:51:19.260+00:00", "issuer": "string", "issuerCountry": "USA", "issuerPlace": "string"}],
+    "nationality": "USA", "occupation": "string",
     "postalAddress": {
-      "addressLine1": "string",
-      "addressLine2": "string",
-      "addressLine3": "string",
-      "city": "string",
-      "country": "USA",
-      "postalCode": "string",
-      "stateProvince": "string"
+      "addressLine1": "string", "addressLine2": "string", "addressLine3": "string", "city": "string", "country": "USA",
+      "postalCode": "string", "stateProvince": "string"
     },
     "subjectName": {
-      "firstName": "string",
-      "lastName": "string",
-      "middleName": "string",
-      "nativeName": "string",
-      "title": "string"
+      "firstName": "string", "lastName": "string", "middleName": "string", "nativeName": "string", "title": "string"
     }
   },
-  "servicingIdentity": "string",
-  "subType": "string"
+  "servicingIdentity": "string", "subType": "string"
 }

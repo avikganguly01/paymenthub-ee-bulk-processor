@@ -18,6 +18,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -41,12 +42,14 @@ class SendingRowsTest extends BulkRecording {
              "payee": {"partyIdInfo": {"partyIdType": "MSISDN", "partyIdentifier": "%s"}},
              "amount": {"amount": "%s", "currency": "USD"}, "note": "%s"%s}""";
 
+    /** A file as uploaded has ten columns, without the payee's bank. */
     @ParameterizedTest
-    @ValueSource(strings = { "MOJALOOP", "MASTERCARD_CBS", "mojaloop" })
-    void eachRowIsATransferRequestToChannel(String mode) {
-        bucket.put("s.csv",
-                HEADER + "0,r-0,%s,MSISDN,27710101999,MSISDN,27710102990,100.10,USD,\"rent, \"\"März\"\"\",,,,bluebank,\n".formatted(mode)
-                        + row(1, mode, "", ""));
+    @CsvSource({ "MOJALOOP, false", "MASTERCARD_CBS, false", "mojaloop, false", "MOJALOOP, true" })
+    void eachRowIsATransferRequestToChannel(String mode, boolean asUploaded) {
+        String file = HEADER
+                + "0,r-0,%s,MSISDN,27710101999,MSISDN,27710102990,100.10,USD,\"rent, \"\"März\"\"\",,,,bluebank,\n".formatted(mode)
+                + row(1, mode, "", "");
+        bucket.put("s.csv", asUploaded ? file.replaceAll("(,[^,\n]*){5}\n", "\n") : file);
         answer("POST", "/ch/channel/transfer", 200, "{}");
 
         completes("initSubBatch", JOB, """
@@ -54,21 +57,24 @@ class SendingRowsTest extends BulkRecording {
                  "resultFile": "Result_s.csv", "remainingSubBatch": 1, "subBatches": ["t.csv"],
                  "initSuccessSubBatches": ["r.csv", "s.csv"]}""");
 
-        assertThat(sent()).containsExactly(
-                request("/ch/channel/transfer", "b-1", "r-0", "bluebank",
+        assertThat(sent()).containsExactlyElementsOf(Stream
+                .of(request("/ch/channel/transfer", "b-1", "r-0", "bluebank",
                         TRANSFER.formatted("27710102990", "100.10", "rent, \\\"März\\\"", "")),
-                request("/ch/channel/transfer", "b-1", "r-1", "", TRANSFER.formatted("27710102991", "7", "x", "")));
+                        request("/ch/channel/transfer", "b-1", "r-1", "", TRANSFER.formatted("27710102991", "7", "x", "")))
+                .map(request -> asUploaded ? request.replaceAll("x-payeedfsp-id: .*\n", "") : request).toList());
     }
 
-    @Test
-    void aGsmaRowIsAGsmaTransferRequest() throws IOException {
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void aGsmaRowIsAGsmaTransferRequest(boolean handedOver) throws IOException {
         bucket.put("s.csv", HEADER + row(0, "GSMA", "", "bluebank"));
         answer("POST", "/ch/channel/gsma/transfer", 200, "{}");
 
-        completed("initSubBatch", JOB);
+        completed("initSubBatch", handedOver ? after(JOB, Map.of("programBatchId", "p-1")) : JOB);
 
-        assertThat(sent()).containsExactly(request("/ch/channel/gsma/transfer", "b-1", "r-0", "bluebank",
-                Files.readString(Path.of("src/test/resources/recording/gsma-transfer.json"), StandardCharsets.UTF_8)));
+        String body = Files.readString(Path.of("src/test/resources/recording/gsma-transfer.json"), StandardCharsets.UTF_8);
+        assertThat(sent()).containsExactly(handedOver ? handedOver(request("/ch/channel/gsma/transfer", "b-1", "r-0", "greenbank", body))
+                : request("/ch/channel/gsma/transfer", "b-1", "r-0", "bluebank", body));
     }
 
     @Test
@@ -83,19 +89,19 @@ class SendingRowsTest extends BulkRecording {
                 .containsExactly(request("/ch/channel/transfer", "sb-2", "r-1", "", TRANSFER.formatted("27710102991", "7", "x", "")));
     }
 
-    @Test
-    void aBatchHandedToThisBankIsPaidRowByRow() {
-        bucket.put("s.csv", HEADER + row(1, "CLOSEDLOOP", "", "bluebank"));
+    @ParameterizedTest
+    @CsvSource({ "CLOSEDLOOP, true", "MOJALOOP, true", "MASTERCARD_CBS, false" })
+    void aBatchHandedToThisBankIsPaidRowByRow(String mode, boolean namesItsMode) {
+        bucket.put("s.csv", HEADER + row(1, mode, "", "bluebank"));
         answer("POST", "/ch/channel/transfer", 200, "{}");
 
         Map<String, Object> completed = completed("initSubBatch", after(JOB, Map.of("programBatchId", "p-1")));
 
         assertThat(completed).containsEntry("initSuccessSubBatches", List.of("r.csv", "s.csv"));
         assertThat(zeebe.started()).isEmpty();
-        assertThat(sent()).containsExactly(request("/ch/channel/transfer", "b-1", "r-1", "greenbank",
-                TRANSFER.formatted("27710102991", "7", "x",
-                        ", \"extensionList\": {\"extension\": [{\"key\": \"paymentMode\", \"value\": \"CLOSEDLOOP\"}]}"))
-                .replace("\n{", "\nx-program-batch-id: p-1\n{"));
+        String extension = ", \"extensionList\": {\"extension\": [{\"key\": \"paymentMode\", \"value\": \"%s\"}]}".formatted(mode);
+        assertThat(sent()).containsExactly(handedOver(request("/ch/channel/transfer", "b-1", "r-1", "greenbank",
+                TRANSFER.formatted("27710102991", "7", "x", namesItsMode ? extension : ""))));
     }
 
     @ParameterizedTest
@@ -107,18 +113,18 @@ class SendingRowsTest extends BulkRecording {
         Map<String, Object> completed = completed("initSubBatch", JOB);
 
         assertListed(completed, paid);
-        assertThat(sent()).hasSize(3);
+        assertThat(rowsSent()).containsExactly("r-0", "r-1", "r-2");
     }
 
     /** With another answer than 200 or a refusal, nobody knows whether channel took the row. */
     @ParameterizedTest
-    @ValueSource(ints = { 202, 409, 500 })
+    @ValueSource(ints = { 202, 302, 409, 500 })
     void today_anUnclearAnswerFailsTheSubBatchAtOnce(int status) {
         bucket.put("s.csv", THREE_ROWS);
         answerSecondRow(status);
 
         assertListed(completed("initSubBatch", JOB), false);
-        assertThat(sent()).hasSize(3);
+        assertThat(rowsSent()).containsExactly("r-0", "r-1", "r-2");
     }
 
     @Test
@@ -128,7 +134,17 @@ class SendingRowsTest extends BulkRecording {
         OTHERS.stubFor(secondRow().willReturn(aResponse().withFault(Fault.EMPTY_RESPONSE)));
 
         assertListed(completed("initSubBatch", JOB), false);
-        assertThat(sent()).hasSize(2);
+        assertThat(rowsSent()).containsExactly("r-0", "r-1");
+    }
+
+    @Test
+    void today_aHeaderOfChannelsAnswerIsSentWithTheNextRow() {
+        bucket.put("s.csv", THREE_ROWS);
+        OTHERS.stubFor(post(urlPathMatching("/ch/channel/gsma/transfer")).willReturn(aResponse().withHeader("X-Foo", "bar")));
+
+        completed("initSubBatch", JOB);
+
+        assertThat(sent()).extracting(request -> request.contains("x-foo: bar\n")).containsExactly(false, true, true);
     }
 
     @Test
@@ -151,41 +167,31 @@ class SendingRowsTest extends BulkRecording {
         assertThat(sent()).containsExactly(request("/ch/channel/transfer", "b-1", "r-1", "", TRANSFER.formatted("900001", "7", "x", "")));
     }
 
-    @Test
-    void rowsWithAnUnknownPaymentModeAreReportedAsFailed() {
-        bucket.put("s.csv", HEADER + row(0, "CASH", "", "") + row(1, "GSMA", "", ""));
-
-        Map<String, Object> completed = completed("initSubBatch", JOB);
-
-        assertListed(completed, false);
-        assertThat(sent()).isEmpty();
-        assertThat(bucket.content("Result_s.csv").lines().skip(1)).hasSize(2)
-                .allMatch(row -> row.contains(",Failed,404,\"Payment mode not configured\","));
-    }
-
     /** The payee, the currency and the note are missing, and the payer's phone number is called an account number. */
     @Test
     void today_theReportOfUnpaidRowsHasGaps() {
-        bucket.put("s.csv", HEADER + row(0, "CASH", "", "bluebank"));
+        bucket.put("s.csv", HEADER + row(0, "CASH", "", "bluebank") + row(1, "GSMA", "", ""));
 
-        completed("initSubBatch", JOB);
-
-        assertThat(bucket.content("Result_s.csv")).isEqualTo(
-                """
-                        id,request_id,payment_mode,payer_identifier_type,payer_identifier,payee_identifier_type,payee_identifier,amount,currency,note,\
-                        program_shortcode,cycle,status,error_code,error_description,batch_id,payee_dfsp_id
-                        0,r-0,CASH,accountNumber,27710101999,accountNumber,,7,,,,,Failed,404,"Payment mode not configured",,
-                        """);
-    }
-
-    @Test
-    void anSlcbSubBatchIsHandedToItsOwnWorkflow() {
-        bucket.put("s.csv", HEADER + row(0, "SLCB", "", "bluebank"));
-
-        assertListed(completed("initSubBatch", JOB), true);
+        assertListed(completed("initSubBatch", JOB), false);
 
         assertThat(sent()).isEmpty();
-        assertHandedOver("bulk_connector_slcb-greenbank", after(JOB, variables("""
+        assertThat(bucket.content("Result_s.csv")).isEqualTo(RESULT_HEADER + """
+                0,r-0,CASH,accountNumber,27710101999,accountNumber,,7,,,,,Failed,404,"Payment mode not configured",,
+                1,r-1,GSMA,accountNumber,27710101999,accountNumber,,7,,,,,Failed,404,"Payment mode not configured",,
+                """);
+    }
+
+    /** The payee's bank of an earlier sub-batch doesn't count. */
+    @ParameterizedTest
+    @ValueSource(strings = { "", "p-1" })
+    void anSlcbSubBatchIsHandedToItsOwnWorkflow(String programBatchId) {
+        bucket.put("s.csv", HEADER + row(0, "SLCB", "", "bluebank"));
+        Map<String, Object> job = after(JOB, Map.of("programBatchId", programBatchId));
+
+        assertListed(completed("initSubBatch", after(job, Map.of("payeeDfspId", "bluebank"))), true);
+
+        assertThat(sent()).isEmpty();
+        assertHandedOver("bulk_connector_slcb-greenbank", after(job, variables("""
                 {"filename": "s.csv", "paymentMode": "SLCB", "debulkingDfspid": "greenbank", "resultFile": "Result_s.csv",
                  "totalAmount": 7, "ongoingAmount": 7, "failedAmount": 0, "completedAmount": 0}""")));
     }
@@ -248,6 +254,10 @@ class SendingRowsTest extends BulkRecording {
         assertThat(zeebe.started()).isEmpty();
         assertThat(completed).containsEntry("initSuccessSubBatches", List.of("r.csv", "u_sub-batch-" + bank + ".csv"));
         assertThat(json(completed.get("rejectedPayees"))).contains("\"reasonCode\" : \"" + code + "\"", reason);
+        assertThat(sent()).filteredOn(request -> request.contains("/balance")).isEqualTo("AG01".equals(code) ? List.of() : List.of("""
+                GET /bank/ams/accounts/MSISDN/0413509790/balance
+                platform-tenantid: greenbank
+                """));
     }
 
     @ParameterizedTest
@@ -271,6 +281,24 @@ class SendingRowsTest extends BulkRecording {
         assertThat(sent()).isEmpty();
     }
 
+    /** The file without the rejected rows, or the report of the unpaid ones. */
+    @ParameterizedTest
+    @ValueSource(strings = { "CLOSEDLOOP", "CASH" })
+    void aSubBatchWhoseNewFileCannotBeStoredCountsAsFailed(String mode) {
+        String subBatch = "u_sub-batch-greenbank.csv";
+        bucket.put(subBatch, HEADER + row(0, mode, "", "greenbank") + row(1, mode, "", "greenbank"));
+        accountsAreActive();
+        answer("GET", "/bank/ams/accounts/MSISDN/27710102991/status", 404, "{\"errorDescription\": \"No account for MSISDN\"}");
+        breakStorage("not stored");
+
+        Map<String, Object> completed = completedOnTheLastTry("initSubBatch", closedLoop("greenbank", Map.of()));
+
+        assertThat(completed).containsEntry("initSuccessSubBatches", List.of("r.csv")).containsEntry("initFailureSubBatches",
+                List.of("q.csv", subBatch));
+        assertThat(completed.containsKey("rejectedPayees")).isEqualTo("CLOSEDLOOP".equals(mode));
+        assertThat(zeebe.started()).isEmpty();
+    }
+
     @Test
     void withoutSubBatchesThereIsNothingToDo() {
         completes("initSubBatch", Map.of("batchId", "b-1"), """
@@ -289,6 +317,19 @@ class SendingRowsTest extends BulkRecording {
     @Test
     void aSubBatchHasTenMinutes() {
         assertThat(zeebe.timeout("initSubBatch")).isEqualTo(Duration.ofMinutes(10));
+    }
+
+    @StepsSwitched
+    static class Switched extends BulkRecording {
+
+        @Test
+        void aClosedLoopSubBatchIsHandedOverUnchecked() {
+            bucket.put("s.csv", HEADER + row(0, "CLOSEDLOOP", "", ""));
+
+            assertListed(completed("initSubBatch", JOB), true);
+            assertThat(sent()).isEmpty();
+            assertThat(zeebe.started()).hasSize(1);
+        }
     }
 
     @AsShipped
@@ -318,13 +359,17 @@ class SendingRowsTest extends BulkRecording {
                 .isEqualTo(json(after(Map.of("originDate", handOver.variables().get("originDate")), variables)));
     }
 
+    private static List<String> rowsSent() {
+        return OTHERS.getAllServeEvents().reversed().stream().map(event -> event.getRequest().getHeader("X-CorrelationID")).toList();
+    }
+
     private static MappingBuilder secondRow() {
         return post(urlPathMatching("/ch/channel/gsma/transfer")).withHeader("X-CorrelationID", equalTo("r-1"));
     }
 
     private static void answerSecondRow(int status) {
         answer("POST", "/ch/channel/gsma/transfer", 200, "{}");
-        OTHERS.stubFor(secondRow().willReturn(aResponse().withStatus(status)));
+        OTHERS.stubFor(secondRow().willReturn(aResponse().withStatus(status).withHeader("Location", OTHERS_URL + "/elsewhere")));
     }
 
     /** Sub-batches are named after the bank when the batch was split by the payees' banks. */
@@ -345,5 +390,9 @@ class SendingRowsTest extends BulkRecording {
                 x-correlationid: %s
                 x-payeedfsp-id: %s
                 %s""".formatted(path, batchId, requestId, payeeBank, json(parsed(body)));
+    }
+
+    private static String handedOver(String request) {
+        return request.replace("\n{", "\nx-program-batch-id: p-1\n{");
     }
 }
