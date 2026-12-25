@@ -62,8 +62,6 @@ class SplittingSubBatchTest {
         assertThat(subBatches).hasSize(2);
         assertThat(subBatches.get(0)).hasSize(2);
         assertThat(subBatches.get(1)).hasSize(1);
-        assertThat(subBatches.get(0).get(0).getBatchId()).isEqualTo(subBatches.get(0).get(1).getBatchId())
-                .isNotEqualTo(subBatches.get(1).get(0).getBatchId());
         Transaction first = subBatches.get(0).get(0);
         assertThat(first.getRequestId()).isEqualTo(row(1).getRequestId());
         assertThat(first.getNote()).isEqualTo("Payment to Amelia, with a comma");

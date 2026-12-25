@@ -1,6 +1,5 @@
 package org.mifos.processor.bulk.schema;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
@@ -13,7 +12,7 @@ import lombok.Setter;
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonPropertyOrder({ "id", "request_id", "payment_mode", "payer_identifier_type", "payer_identifier", "payee_identifier_type",
         "payee_identifier", "amount", "currency", "note" })
-public class Transaction implements CsvSchema {
+public class Transaction {
 
     @JsonProperty("id")
     private int id;
@@ -93,17 +92,5 @@ public class Transaction implements CsvSchema {
         buffer.append(", batchId='").append(batchId);
         buffer.append(", status='").append(id).append('}');
         return buffer.toString();
-    }
-
-    @JsonIgnore
-    @Override
-    public String getCsvString() {
-        return String.format("%s,%s,%s,%s,%s,%s,%s", id, requestId, paymentMode, accountNumber, amount, currency, note);
-    }
-
-    @JsonIgnore
-    @Override
-    public String getCsvHeader() {
-        return "id,request_id,payment_mode,account_number,amount,currency,note,status";
     }
 }

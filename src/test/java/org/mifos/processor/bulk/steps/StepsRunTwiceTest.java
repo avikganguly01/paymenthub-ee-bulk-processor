@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -41,21 +42,23 @@ class StepsRunTwiceTest extends BulkRecording {
     void theLastTryUsesTheOldVariable(String step, String failed) {
         bucket.failNext(99);
 
-        assertThat(completedOnTheLastTry(step, JOB)).containsEntry(failed, true);
+        assertThat(completedOnTheLastTry(step, JOB)).containsEntry(failed, true).containsOnlyKeys(failed, "errorInformation");
     }
 
     @Test
     void deduplicateHasOneTry() {
         bucket.failNext(99);
 
-        assertThat(completed(zeebe.run("deduplicate", JOB, 0, 1))).containsEntry("deduplicationFailed", true);
+        assertThat(completed(zeebe.run("deduplicate", JOB, 0, 1))).containsEntry("deduplicationFailed", true)
+                .containsOnlyKeys("deduplicationFailed", "errorInformation");
     }
 
     @Test
     void aFailedMergeEndsTheLoop() {
         bucket.failNext(99);
 
-        assertThat(completedOnTheLastTry("mergeSubBatch", JOB)).containsEntry("mergeFailed", true).containsEntry("mergeCompleted", true);
+        assertThat(completedOnTheLastTry("mergeSubBatch", JOB)).containsEntry("mergeFailed", true).containsEntry("mergeCompleted", true)
+                .containsOnlyKeys("mergeFailed", "mergeCompleted", "errorInformation");
     }
 
     @ParameterizedTest(name = "{0} uploads work in the first run")
@@ -73,6 +76,21 @@ class StepsRunTwiceTest extends BulkRecording {
         assertThat(bucket.content("b.csv").lines()).hasSize(3);
     }
 
+    @Test
+    void aMissingAndAnEmptyValueAreTheSameInEveryRun() {
+        String empty = "0,r-0,GSMA,MSISDN,27710101999,MSISDN,27710102990,7,,x,,,,,\n";
+        String missing = "1,r-1,GSMA,MSISDN,27710101999,MSISDN,27710102990,7\n";
+        bucket.put("b.csv", HEADER + empty + missing + row(2, "GSMA", "", "") + row(2, "GSMA", "", ""));
+        assertThat(completed("deduplicate", JOB)).containsEntry("duplicateTransactionCount", 2);
+        String kept = bucket.content("b.csv");
+        String duplicates = bucket.content("duplicate_transaction_b.csv");
+
+        assertThat(completed("deduplicate", JOB)).containsEntry("duplicateTransactionCount", 2);
+
+        assertThat(bucket.content("b.csv")).isEqualTo(kept);
+        assertThat(bucket.content("duplicate_transaction_b.csv")).isEqualTo(duplicates);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = { "ordering", "formatting" })
     void aSecondRunGivesTheSameFile(String step) {
@@ -88,17 +106,25 @@ class StepsRunTwiceTest extends BulkRecording {
     @Test
     void aSecondSplitFitsTogether() {
         bucket.put("b.csv", FILE);
-        completed("splitting", JOB);
+        Map<String, Object> first = completed("splitting", JOB);
+        Set<String> names = bucket.names();
 
         Map<String, Object> second = completed("splitting", JOB);
 
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> subBatches = (List<Map<String, Object>>) second.get("subBatchDetails");
-        assertThat(subBatches).hasSize(2).allSatisfy(subBatch -> {
+        assertThat(subBatches(second)).hasSize(2).allSatisfy(subBatch -> {
             List<String> rows = bucket.content((String) subBatch.get("requestFile")).lines().skip(1).toList();
             assertThat(rows).allMatch(row -> row.contains((String) subBatch.get("subBatchId")));
             assertThat(bucket.content("b.csv").lines().toList()).containsAll(rows);
         });
+        subBatches(first).forEach(subBatch -> subBatch.remove("startedAt"));
+        subBatches(second).forEach(subBatch -> subBatch.remove("startedAt"));
+        assertThat(second).isEqualTo(first);
+        assertThat(bucket.names()).isEqualTo(names);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> subBatches(Map<String, Object> completed) {
+        return (List<Map<String, Object>>) completed.get("subBatchDetails");
     }
 
     @Test
@@ -130,7 +156,8 @@ class StepsRunTwiceTest extends BulkRecording {
 
         @Test
         void theLastTryOfFormattingUsesTheOldVariable() {
-            assertThat(completedOnTheLastTry("formatting", JOB)).containsEntry("formattingFailed", true);
+            assertThat(completedOnTheLastTry("formatting", JOB)).containsEntry("formattingFailed", true)
+                    .containsOnlyKeys("formattingFailed", "errorInformation");
         }
     }
 }

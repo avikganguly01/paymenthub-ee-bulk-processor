@@ -14,6 +14,7 @@ import static org.mifos.processor.bulk.zeebe.ZeebeVariables.SPLITTING_FAILED;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.SUB_BATCHES;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedHashMap;
@@ -54,7 +55,7 @@ public class Splitting {
         String file = (String) variables.get(FILE_NAME);
         List<Transaction> rows = files.rows(file);
         boolean byPayeeBank = partyLookupEnabled && Boolean.TRUE.equals(variables.get("batchAccountLookup"));
-        Map<String, List<Transaction>> subBatches = new LinkedHashMap<>();
+        List<List<Transaction>> groups = List.of();
         if (byPayeeBank) {
             long withoutPayeeDfsp = rowsWithoutPayeeDfsp(rows);
             if (withoutPayeeDfsp > 0) {
@@ -62,18 +63,19 @@ public class Splitting {
                 throw new TryAgainException(withoutPayeeDfsp + " row(s) of " + file
                         + " have no payee DFSP: register their payees with a banking institution code");
             }
-            // by payee bank and payment mode: a sub-batch takes its first row's mode, so CLOSEDLOOP and MOJALOOP rows
-            // to
-            // one bank in one sub-batch were all paid one way (PHEE-486)
-            for (List<Transaction> group : byPayeeBankAndMode(rows)) {
-                String subBatchId = UUID.randomUUID().toString();
-                group.forEach(row -> row.setBatchId(subBatchId));
-                subBatches.put(UUID.randomUUID() + "_sub-batch-" + group.get(0).getPayeeDfspId() + ".csv", group);
-            }
+            // by payment mode too: a sub-batch is paid in its first row's mode (PHEE-486)
+            groups = byPayeeBankAndMode(rows);
         } else if (needsSplit(rows, subBatchSize)) {
-            for (List<Transaction> group : subBatchesByMode(rows, subBatchSize)) {
-                subBatches.put(UUID.randomUUID() + "_sub-batch-" + (subBatches.size() + 1) + ".csv", group);
-            }
+            groups = subBatchesByMode(rows, subBatchSize);
+        }
+
+        Map<String, List<Transaction>> subBatches = new LinkedHashMap<>();
+        for (int i = 0; i < groups.size(); i++) {
+            List<Transaction> group = groups.get(i);
+            String subBatchId = sameEachRun(file, i, "id");
+            group.forEach(row -> row.setBatchId(subBatchId));
+            String suffix = byPayeeBank ? group.get(0).getPayeeDfspId() : String.valueOf(i + 1);
+            subBatches.put(sameEachRun(file, i, "name") + "_sub-batch-" + suffix + ".csv", group);
         }
 
         List<SubBatchEntity> details = new ArrayList<>();
@@ -88,6 +90,11 @@ public class Splitting {
         return Map.of(SPLITTING_FAILED, false, SUB_BATCH_CREATED, created, SUB_BATCHES,
                 created ? List.copyOf(subBatches.keySet()) : List.of(file), SUB_BATCH_DETAILS, details, INIT_SUCCESS_SUB_BATCHES, List.of(),
                 INIT_FAILURE_SUB_BATCHES, List.of());
+    }
+
+    /** A second run gets the same names and IDs. The batch file's name is new for each batch. */
+    private static String sameEachRun(String file, int position, String purpose) {
+        return UUID.nameUUIDFromBytes((file + "/" + position + "/" + purpose).getBytes(StandardCharsets.UTF_8)).toString();
     }
 
     static SubBatchEntity entity(Map<String, Object> variables, String file, List<Transaction> rows) {
@@ -118,12 +125,11 @@ public class Splitting {
     }
 
     /**
-     * The rows in sub-batches of {@code size}, each with a new sub-batch ID. The rows come from the CSV parsed by its
-     * header. They were re-read from the file's raw lines and split on commas, by position: once a step had rewritten
-     * the file (ordering does, and it's on by default), the values were quoted and the columns in another order, so
-     * each request_id kept its quotes (and channel got them as X-CorrelationID), a note with a comma was cut, and
-     * program short code, cycle and payee DFSP were read from the wrong columns (PHEE-507). It sets each row's batch ID
-     * to its sub-batch's, as the payee-DFSP path does; the step then writes them back to the parent file too.
+     * The rows in sub-batches of {@code size}. The rows come from the CSV parsed by its header. They were re-read from
+     * the file's raw lines and split on commas, by position: once a step had rewritten the file (ordering does, and
+     * it's on by default), the values were quoted and the columns in another order, so each request_id kept its quotes
+     * (and channel got them as X-CorrelationID), a note with a comma was cut, and program short code, cycle and payee
+     * DFSP were read from the wrong columns (PHEE-507).
      */
     static List<List<Transaction>> subBatches(List<Transaction> transactions, int size) {
         if (size < 1) {
@@ -132,10 +138,7 @@ public class Splitting {
         }
         List<List<Transaction>> subBatches = new ArrayList<>();
         for (int i = 0; i < transactions.size(); i += size) {
-            String subBatchId = UUID.randomUUID().toString();
-            List<Transaction> subBatch = new ArrayList<>(transactions.subList(i, Math.min(i + size, transactions.size())));
-            subBatch.forEach(transaction -> transaction.setBatchId(subBatchId));
-            subBatches.add(subBatch);
+            subBatches.add(new ArrayList<>(transactions.subList(i, Math.min(i + size, transactions.size()))));
         }
         return subBatches;
     }

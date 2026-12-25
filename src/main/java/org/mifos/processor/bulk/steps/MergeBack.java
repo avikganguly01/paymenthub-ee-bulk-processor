@@ -80,10 +80,8 @@ public class MergeBack {
      * fail; PAYMENT-type modes (e.g. MOJALOOP) never produce one.
      */
     private List<String> present(List<String> names) {
-        List<String> missing = names.stream().filter(name -> !files.exists(name)).toList();
-        if (!missing.isEmpty()) {
-            log.info("Skipping files absent from the bucket: {}", missing);
-        }
-        return names.stream().filter(name -> !missing.contains(name)).toList();
+        List<String> present = names.stream().filter(files::exists).toList();
+        log.info("{} of {} files to merge are in the bucket", present.size(), names.size());
+        return present;
     }
 }
