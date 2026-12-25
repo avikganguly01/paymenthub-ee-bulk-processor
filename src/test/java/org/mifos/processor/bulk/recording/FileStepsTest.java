@@ -110,17 +110,19 @@ class FileStepsTest extends BulkRecording {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
-            5 | false | {"splittingFailed": false, "subBatchCreated": false, "subBatches": ["b.csv"], "subBatchDetails": []}
-            0 | false | {"splittingFailed": false, "subBatchCreated": false, "subBatches": ["b.csv"], "subBatchDetails": []}
-            0 | true  | {"splittingFailed": false, "subBatchCreated": true, "subBatches": [], "subBatchDetails": []}
+            5 | false | {"splittingFailed": false, "subBatchCreated": false, "subBatches": ["b.csv"], "subBatchDetails": [], "initSuccessSubBatches": [], \
+                        "initFailureSubBatches": []}
+            0 | false | {"splittingFailed": false, "subBatchCreated": false, "subBatches": ["b.csv"], "subBatchDetails": [], "initSuccessSubBatches": [], \
+                        "initFailureSubBatches": []}
+            0 | true  | {"splittingFailed": false, "subBatchCreated": true, "subBatches": [], "subBatchDetails": [], "initSuccessSubBatches": [], \
+                        "initFailureSubBatches": []}
             """)
     void aSmallBatchOfOneModeIsNotSplit(int rows, boolean batchAccountLookup, String added) {
         String file = HEADER + IntStream.range(0, rows).mapToObj(id -> row(id, "GSMA", "", "")).collect(Collectors.joining());
         bucket.put("b.csv", file);
         Map<String, Object> job = after(JOB, Map.of("batchAccountLookup", batchAccountLookup));
 
-        assertThat(completed("splitting", job)).containsAllEntriesOf(variables(added))
-                .containsAllEntriesOf(Map.of("initSuccessSubBatches", List.of(), "initFailureSubBatches", List.of()));
+        completes("splitting", job, added);
 
         assertThat(bucket.content("b.csv")).isEqualTo(file);
         assertThat(bucket.names()).containsExactly("b.csv");
@@ -210,10 +212,11 @@ class FileStepsTest extends BulkRecording {
                 {"mergeCompleted": false, "mergeIteration": 2, "mergeFiles": ["%s", "b.csv"],
                  "initSuccessSubBatches": ["Result_s.csv"], "initFailureSubBatches": ["Result_f.csv"]}""".formatted(merged)))));
 
-        assertThat(completed("mergeSubBatch", first))
-                .containsAllEntriesOf(Map.of("mergeFailed", false, "mergeCompleted", true, "mergeIteration", 3, "mergeFiles",
-                        List.of(merged), "resultFile", "http://minio.paymenthub.svc.cluster.local:9000/" + merged));
-        assertThat(bucket.content(merged)).isEqualTo("h\ns\nf\nb\n");
+        Map<String, Object> second = completed("mergeSubBatch", first);
+        String last = mergedFile(second);
+        assertThat(second).containsAllEntriesOf(Map.of("mergeFailed", false, "mergeCompleted", true, "mergeIteration", 3, "mergeFiles",
+                List.of(last), "resultFile", "http://minio.paymenthub.svc.cluster.local:9000/" + last));
+        assertThat(bucket.content(last)).isEqualTo("h\ns\nf\nb\n");
     }
 
     /** Only the names of the first run are those of files. */
