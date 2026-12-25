@@ -10,16 +10,8 @@ public final class CamelProperties {
 
     public static final String LOCAL_FILE_PATH = "localFilePath";
 
-    public static final String LOCAL_FILE_PATH_LIST = "localFilePaths";
-
-    public static final String SUB_BATCH_FILE_ARRAY = "subBatchFileArray";
-
-    public static final String SUB_BATCH_COUNT = "subBatchCount";
-
     public static final String SUB_BATCH_CREATED = "subBatchCreated";
     public static final String SUB_BATCH_DETAILS = "subBatchDetails";
-
-    public static final String SERVER_SUB_BATCH_FILE_NAME_ARRAY = "serverSubBatchFileName";
 
     public static final String TRANSACTION_LIST = "transactionList";
 
@@ -32,10 +24,6 @@ public final class CamelProperties {
     public static final String OVERRIDE_HEADER = "overrideHeader";
 
     public static final String TENANT_NAME = "tenantName";
-
-    public static final String FILE_1 = "file1";
-
-    public static final String FILE_2 = "file2";
 
     public static final String OPS_APP_ACCESS_TOKEN = "opsAppAccessToken";
 
@@ -93,8 +81,6 @@ public final class CamelProperties {
     public static final String HEADER_CLIENT_CORRELATION_ID = "X-CorrelationID";
     public static final String CLIENT_CORRELATION_ID = "clientCorrelationId";
     public static final String SUB_BATCH_ENTITY = "subBatchEntity";
-    public static final String DUPLICATE_TRANSACTION_LIST = "duplicateTransactionList";
-    public static final String ORIGINAL_TRANSACTION_LIST = "originalTransactionList";
     public static final String CALLBACK = "X-CallbackURL";
     public static final String CONTENT_TYPE = "Content-Type";
     public static final String PAYEE_DFSP_ID = "X-PayeeDFSP-ID";

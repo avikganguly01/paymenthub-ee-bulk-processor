@@ -1,4 +1,4 @@
-package org.mifos.processor.bulk.camel.routes;
+package org.mifos.processor.bulk.steps;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -21,7 +21,7 @@ import org.mifos.processor.bulk.schema.Transaction;
  * the file (ordering, on by default), values were quoted and columns reordered, so request_ids kept their quotes and
  * other fields came from the wrong columns. Sub-batches now come from the rows parsed by header.
  */
-class SplittingRouteSubBatchTest {
+class SplittingSubBatchTest {
 
     @TempDir
     Path dir;
@@ -44,12 +44,12 @@ class SplittingRouteSubBatchTest {
     void aRewrittenFileSplitsIntoSubBatchesWithEveryFieldIntact() throws Exception {
         CsvMapper csvMapper = new CsvMapper();
         File file = dir.resolve("batch.csv").toFile();
-        // as direct:update-file writes it (ordering rewrites the file this way)
+        // as BatchFiles writes it (ordering rewrites the file this way)
         try (SequenceWriter writer = csvMapper.writerWithSchemaFor(Transaction.class)
                 .with(csvMapper.schemaFor(Transaction.class).withHeader()).writeValues(file)) {
             writer.writeAll(List.of(row(1), row(2), row(3)));
         }
-        // as direct:get-transaction-array reads it
+        // as BatchFiles reads it
         List<Transaction> parsed;
         try (FileReader reader = new FileReader(file)) {
             MappingIterator<Transaction> rows = csvMapper.readerWithSchemaFor(Transaction.class).with(CsvSchema.emptySchema().withHeader())
@@ -57,7 +57,7 @@ class SplittingRouteSubBatchTest {
             parsed = new ArrayList<>(rows.readAll());
         }
 
-        List<List<Transaction>> subBatches = SplittingRoute.subBatches(parsed, 2);
+        List<List<Transaction>> subBatches = Splitting.subBatches(parsed, 2);
 
         assertThat(subBatches).hasSize(2);
         assertThat(subBatches.get(0)).hasSize(2);
@@ -74,7 +74,7 @@ class SplittingRouteSubBatchTest {
 
     @Test
     void aSubBatchSizeBelowOneIsRejected() {
-        assertThatThrownBy(() -> SplittingRoute.subBatches(List.of(row(1)), 0)).hasMessageContaining("sub-batch-size");
-        assertThatThrownBy(() -> SplittingRoute.subBatches(List.of(row(1)), -2)).hasMessageContaining("sub-batch-size");
+        assertThatThrownBy(() -> Splitting.subBatches(List.of(row(1)), 0)).hasMessageContaining("sub-batch-size");
+        assertThatThrownBy(() -> Splitting.subBatches(List.of(row(1)), -2)).hasMessageContaining("sub-batch-size");
     }
 }

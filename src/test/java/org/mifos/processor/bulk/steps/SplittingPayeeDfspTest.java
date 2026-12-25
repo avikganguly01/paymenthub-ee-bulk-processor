@@ -1,4 +1,4 @@
-package org.mifos.processor.bulk.camel.routes;
+package org.mifos.processor.bulk.steps;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -17,7 +17,7 @@ import org.mifos.processor.bulk.schema.Transaction;
  * PHEE-507: a payee registered without a banking institution code has no payee DFSP. Splitting reads the rows back from
  * the CSV, where that is "", not null, so the check has to catch both.
  */
-class SplittingRoutePayeeDfspTest {
+class SplittingPayeeDfspTest {
 
     @TempDir
     Path dir;
@@ -34,7 +34,7 @@ class SplittingRoutePayeeDfspTest {
         withoutDfsp.setPayeeDfspId(null);
         CsvMapper csvMapper = new CsvMapper();
         File file = dir.resolve("batch.csv").toFile();
-        // as direct:update-file writes it, and direct:get-transaction-array reads it
+        // as BatchFiles writes and reads it
         try (var writer = csvMapper.writerWithSchemaFor(Transaction.class).with(csvMapper.schemaFor(Transaction.class).withHeader())
                 .writeValues(file)) {
             writer.writeAll(List.of(withDfsp, withoutDfsp));
@@ -47,6 +47,6 @@ class SplittingRoutePayeeDfspTest {
         }
 
         assertThat(readBack.get(1).getPayeeDfspId()).isNotNull();
-        assertThat(SplittingRoute.rowsWithoutPayeeDfsp(readBack)).isEqualTo(1);
+        assertThat(Splitting.rowsWithoutPayeeDfsp(readBack)).isEqualTo(1);
     }
 }

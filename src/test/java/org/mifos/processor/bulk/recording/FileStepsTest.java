@@ -144,15 +144,6 @@ class FileStepsTest extends BulkRecording {
     }
 
     @Test
-    void today_deduplicateReportsNoDuplicatesInASecondRun() {
-        bucket.put("b.csv", HEADER + row(0, "GSMA", "", "") + row(0, "MOJALOOP", "", ""));
-        Map<String, Object> job = after(JOB, Map.of("deduplicationEnabled", true));
-
-        assertThat(completed("deduplicate", job)).containsEntry("duplicateTransactionCount", 1);
-        assertThat(completed("deduplicate", job)).containsEntry("duplicateTransactionCount", 0).doesNotContainKey("failedTransactionFile");
-    }
-
-    @Test
     void deduplicateLeavesAFileWithoutDuplicatesAlone() {
         String file = "id,request_id,payment_mode,amount\n0,r-0,GSMA,7\n";
         bucket.put("b.csv", file);
@@ -229,19 +220,6 @@ class FileStepsTest extends BulkRecording {
                 .containsEntry("initFailureSubBatches", List.of("Result_Result_f.csv"));
     }
 
-    @Test
-    void today_aLaterMergeThatRunsAgainAddsTheRowsAgain() {
-        bucket.put("m.csv", "h\ns\n");
-        bucket.put("b.csv", "h\nb\n");
-        Map<String, Object> job = after(merge(List.of(), List.of(), List.of()),
-                Map.of("mergeIteration", 2, "mergeFiles", List.of("m.csv", "b.csv")));
-
-        completed("mergeSubBatch", job);
-        completed("mergeSubBatch", job);
-
-        assertThat(bucket.content("m.csv")).isEqualTo("h\ns\nb\nb\n");
-    }
-
     @ParameterizedTest(name = "{0}: {1}")
     @CsvSource({ "ordering, missing", "ordering, unreachable", "ordering, not a number", "ordering, not stored", "splitting, missing",
             "splitting, unreachable", "splitting, not a number", "splitting, no bank", "splitting, not stored", "splitting, half stored",
@@ -254,40 +232,12 @@ class FileStepsTest extends BulkRecording {
     }
 
     @ParameterizedTest
-    @CsvSource(delimiter = '|', textBlock = """
-            ordering    | missing    | {"orderingFailed": true, "orderedBy": null}
-            splitting   | missing    | {"splittingFailed": true, "subBatchCreated": null, "subBatches": null, "subBatchDetails": [], \
-                                        "initSuccessSubBatches": [], "initFailureSubBatches": []}
-            splitting   | not stored | {"splittingFailed": true, "subBatchCreated": true, "subBatches": [], "subBatchDetails": [], \
-                                        "initSuccessSubBatches": [], "initFailureSubBatches": []}
-            deduplicate | missing    | {"deduplicationFailed": true, "duplicateTransactionCount": 0}
-            """)
-    void today_aStepThatFailedAlsoClearsWhatItWouldHaveSet(String step, String problem, String added) {
-        Map<String, Object> job = jobWith(problem);
-
-        assertThat(json(after(job, completedOnTheLastTry(step, job)))).isEqualTo(json(after(job, variables(added))));
-    }
-
-    @ParameterizedTest
     @ValueSource(strings = { "missing", "unreachable", "not stored" })
     void aFailedMergeEndsTheMerge(String problem) {
         Map<String, Object> job = laterMergeWith(problem);
 
         assertThat(completedOnTheLastTry("mergeSubBatch", job)).containsEntry("mergeFailed", true).containsEntry("mergeCompleted", true)
                 .doesNotContainKey("resultFile");
-    }
-
-    @Test
-    void today_aFailedMergeCountsItsRunAndRenamesTheSubBatches() {
-        assertThat(completedOnTheLastTry("mergeSubBatch", laterMergeWith("missing"))).containsEntry("mergeIteration", 3)
-                .containsEntry("initSuccessSubBatches", List.of("Result_s.csv"));
-    }
-
-    @Test
-    void today_theFirstMergeStopsTheWorkflowWhenTheStorageIsDown() {
-        bucket.failNext(99);
-
-        assertThat(zeebe.run("mergeSubBatch", merge(List.of("s.csv"), List.of(), List.of()), 1, 1).retriesLeft()).isZero();
     }
 
     @StepsSwitched
@@ -318,11 +268,6 @@ class FileStepsTest extends BulkRecording {
             assertThat(completedOnTheLastTry("formatting", JOB)).containsEntry("formattingFailed", true);
 
             assertThat(bucket.content("b.csv")).isEqualTo(FILE);
-        }
-
-        @Test
-        void today_aFailedFormattingAlsoClearsItsStandard() {
-            assertThat(completedOnTheLastTry("formatting", JOB)).containsEntry("formattingStandard", null);
         }
 
         @Test

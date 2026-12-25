@@ -15,6 +15,7 @@ import org.mifos.connector.common.worker.TryAgainException;
 import org.mifos.processor.bulk.properties.ApplicationProperties;
 import org.mifos.processor.bulk.schema.Transaction;
 import org.mifos.processor.bulk.schema.TransactionResult;
+import org.mifos.processor.bulk.utility.Amounts;
 import org.mifos.processor.bulk.utility.CsvWriter;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
@@ -37,7 +38,9 @@ public class BatchFiles {
     public List<Transaction> rows(String name) {
         String content = new String(content(name), UTF_8);
         try {
-            return parse(csvMapper, new StringReader(content));
+            List<Transaction> rows = parse(csvMapper, new StringReader(content));
+            Amounts.sum(rows); // no step works on a file with an amount that isn't a number
+            return rows;
         } catch (IOException | RuntimeException e) {
             throw failed("read", name, e);
         }
@@ -70,8 +73,8 @@ public class BatchFiles {
         if (first.isEmpty()) {
             return second;
         }
-        int headerEnd = second.indexOf('\n');
-        String rows = headerEnd < 0 ? "" : second.substring(headerEnd + 1);
+        String[] headerAndRows = second.split("\r\n|\n|\r", 2);
+        String rows = headerAndRows.length < 2 ? "" : headerAndRows[1];
         if (rows.isEmpty()) {
             return first;
         }

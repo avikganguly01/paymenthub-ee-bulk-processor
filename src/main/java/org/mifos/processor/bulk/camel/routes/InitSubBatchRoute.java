@@ -174,7 +174,7 @@ public class InitSubBatchRoute extends BaseRouteBuilder {
                     String tenantName = exchange.getProperty(TENANT_NAME, String.class);
                     Map<String, Object> variables = exchange.getProperty(ZEEBE_VARIABLE, Map.class);
                     variables.put(PAYMENT_MODE, paymentMode);
-                    // Only files split by party lookup (SplittingRoute, batchAccountLookup) are named
+                    // Only files split by party lookup (Splitting, batchAccountLookup) are named
                     // <uuid>_sub-batch-<payeeDfspId>.csv; count-split files are <uuid>_sub-batch-<n>.csv, where the
                     // same regex would yield "1", "2", ... as the payee DFSP id.
                     boolean splitByPartyLookup = isPartyLookupEnabled && !Boolean.TRUE.equals(variables.get(PARTY_LOOKUP_FAILED))

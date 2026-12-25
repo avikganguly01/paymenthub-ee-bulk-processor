@@ -8,6 +8,8 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mifos.connector.common.worker.TryAgainException;
 import org.mifos.processor.bulk.properties.ApplicationProperties;
 import org.mifos.processor.bulk.recording.BucketInMemory;
@@ -43,6 +45,33 @@ class BatchFilesTest {
     void aMissingFileIsNamed() {
         assertThatThrownBy(() -> files.rows("gone.csv")).isInstanceOf(TryAgainException.class)
                 .hasMessageStartingWith("Could not read gone.csv");
+    }
+
+    @Test
+    void anAmountThatIsNotANumberIsNotQuoted() {
+        bucket.put("b.csv", HEADER + "\n1,r1,x,0710,seven,z\n");
+
+        assertThatThrownBy(() -> files.rows("b.csv")).isInstanceOf(TryAgainException.class)
+                .hasMessage("Could not read b.csv (IllegalArgumentException)").hasNoCause();
+    }
+
+    @Test
+    void aMergeWithAMissingFileNamesIt() {
+        bucket.put("a.csv", HEADER);
+
+        assertThatThrownBy(() -> files.merge("a.csv", "gone.csv", "ab.csv")).isInstanceOf(TryAgainException.class)
+                .hasMessageStartingWith("Could not read gone.csv");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "\n", "\r\n", "\r" })
+    void mergeKeepsTheRowsWhateverEndsTheLines(String end) {
+        bucket.put("a.csv", HEADER + end + "1,r1,x,0710,7,z" + end);
+        bucket.put("b.csv", HEADER + end + "2,r2,x,0711,8,y" + end);
+
+        files.merge("a.csv", "b.csv", "ab.csv");
+
+        assertThat(bucket.content("ab.csv").lines()).containsExactly(HEADER, "1,r1,x,0710,7,z", "2,r2,x,0711,8,y");
     }
 
     @Test

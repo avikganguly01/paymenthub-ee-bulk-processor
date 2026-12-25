@@ -1,11 +1,5 @@
 package org.mifos.processor.bulk.utility;
 
-import java.io.BufferedReader;
-import java.io.BufferedWriter;
-import java.io.FileReader;
-import java.io.FileWriter;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import lombok.extern.slf4j.Slf4j;
 import org.mifos.connector.common.channel.dto.TransactionChannelRequestDTO;
 import org.mifos.connector.common.gsma.dto.Fee;
@@ -34,30 +28,6 @@ public final class Utils {
 
     public static String getBulkConnectorBpmnName(String originalWorkflowName, String paymentMode, String tenantName) {
         return originalWorkflowName.replace("{MODE}", paymentMode.toLowerCase()).replace("{dfspid}", tenantName);
-    }
-
-    /**
-     * Appends file2's rows (not its header) to file1 and returns file1. A failure used to return null after a DEBUG
-     * line, and the merge carried on with one file, so a sub-batch's results were dropped and the merge reported as
-     * successful (PHEE-507). It throws now, naming both files, and the merge fails.
-     */
-    public static String mergeCsvFile(String file1, String file2) {
-        try (BufferedWriter out = new BufferedWriter(new FileWriter(file1, true));
-                BufferedReader in = new BufferedReader(new FileReader(file2))) {
-            String str;
-            boolean isFirstLine = true;
-            while ((str = in.readLine()) != null) {
-                if (isFirstLine) {
-                    // used for skipping header writing
-                    isFirstLine = false;
-                    continue;
-                }
-                out.write(str + "\n");
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException("Could not merge " + file2 + " into " + file1, e);
-        }
-        return file1;
     }
 
     public static String getAwsFileUrl(String baseUrl, String filename) {
