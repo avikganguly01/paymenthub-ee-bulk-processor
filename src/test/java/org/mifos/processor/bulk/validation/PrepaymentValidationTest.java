@@ -3,10 +3,10 @@ package org.mifos.processor.bulk.validation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Test;
 import org.mifos.processor.bulk.closedloop.AccountCheck;
 import org.mifos.processor.bulk.closedloop.BankAccounts;
@@ -23,7 +23,7 @@ class PrepaymentValidationTest {
     /** redbank: 0423810478 can receive, 0423810479 has no account; the programme account holds 100 USD. */
     private static final class Accounts implements BankAccounts {
 
-        final List<String> asked = new ArrayList<>();
+        final List<String> asked = new CopyOnWriteArrayList<>();
 
         @Override
         public AccountCheck status(String bank, String type, String id) {

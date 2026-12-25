@@ -3,11 +3,11 @@ package org.mifos.processor.bulk.closedloop;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Test;
 import org.mifos.processor.bulk.config.Program;
 import org.mifos.processor.bulk.schema.RejectedPayee;
@@ -21,7 +21,7 @@ class HandOffChecksTest {
 
         final Map<String, AccountCheck> accounts = new HashMap<>();
         Optional<BankAccounts.Balance> balance = Optional.of(new BankAccounts.Balance(new BigDecimal("1000"), "USD"));
-        final List<String> calls = new ArrayList<>();
+        final List<String> calls = new CopyOnWriteArrayList<>();
 
         @Override
         public AccountCheck status(String bank, String identifierType, String identifier) {
