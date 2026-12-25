@@ -45,7 +45,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import org.apache.camel.Exchange;
 import org.json.JSONObject;
 import org.mifos.processor.bulk.camel.routes.ProcessorStartRoute;
@@ -175,14 +174,6 @@ public class ProcessorStartRouteService {
         exchange.setProperty(CALLBACK, callbackUrl);
         exchange.setProperty(PROGRAM_BATCH_ID, exchange.getIn().getHeader(HEADER_PROGRAM_BATCH_ID, String.class));
         exchange.setProperty(PROGRAM_INSTITUTION_ID, exchange.getIn().getHeader(HEADER_PROGRAM_INSTITUTION_ID, String.class));
-    }
-
-    public void startBatchProcessRaw(Exchange exchange) {
-        JSONObject response = new JSONObject();
-        response.put("batch_id", UUID.randomUUID().toString());
-        response.put("request_id", UUID.randomUUID().toString());
-        response.put("status", "queued");
-        exchange.getIn().setBody(response.toString());
     }
 
     @SuppressWarnings("unchecked")

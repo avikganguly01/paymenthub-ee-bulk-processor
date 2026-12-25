@@ -4,22 +4,13 @@ import static org.mifos.processor.bulk.camel.config.CamelProperties.HEADER_REGIS
 import static org.mifos.processor.bulk.camel.config.CamelProperties.OVERRIDE_HEADER;
 import static org.mifos.processor.bulk.camel.config.CamelProperties.PAYEE_IDENTITY;
 import static org.mifos.processor.bulk.camel.config.CamelProperties.PAYMENT_MODALITY;
-import static org.mifos.processor.bulk.camel.config.CamelProperties.TRANSACTION_LIST;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.CALLBACK;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PARTY_LOOKUP_FAILED;
-import static org.mifos.processor.bulk.zeebe.ZeebeVariables.REGISTERING_INSTITUTION_ID;
-import static org.mifos.processor.bulk.zeebe.ZeebeVariables.REQUEST_ID;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
 import org.apache.camel.Exchange;
-import org.mifos.connector.common.identityaccountmapper.dto.AccountMapperRequestDTO;
-import org.mifos.connector.common.identityaccountmapper.dto.BeneficiaryDTO;
 import org.mifos.processor.bulk.properties.IdentityAccountMapperProperties;
-import org.mifos.processor.bulk.schema.Transaction;
 import org.mifos.processor.bulk.service.BatchAccountLookup;
 import org.mifos.processor.bulk.service.FileProcessingRouteService;
 import org.mifos.processor.bulk.service.FileRouteService;
@@ -27,7 +18,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
-@SuppressWarnings("unchecked")
 public class AccountLookupRoute extends BaseRouteBuilder {
 
     @Autowired
@@ -57,34 +47,6 @@ public class AccountLookupRoute extends BaseRouteBuilder {
                 .bean(FileProcessingRouteService.class, "updateFile").bean(FileRouteService.class, "uploadFile").process(exchange -> {
                     exchange.setProperty(PARTY_LOOKUP_FAILED, false);
                 });
-
-        from("direct:batch-account-lookup").id("direct:batch-account-lookup").process(exchange -> {
-            List<Transaction> transactionList = exchange.getProperty(TRANSACTION_LIST, List.class);
-            HashMap<String, List<Transaction>> stringListHashMap = new HashMap<>();
-            List<BeneficiaryDTO> beneficiaryDTOList = new ArrayList<>();
-            logger.info("=== ACCOUNT LOOKUP ROUTE DEBUG ===");
-            logger.info("Building beneficiary list from {} transactions", transactionList != null ? transactionList.size() : 0);
-            transactionList.forEach(transaction -> {
-                beneficiaryDTOList.add(new BeneficiaryDTO(transaction.getPayeeIdentifier(), "", "", ""));
-            });
-            String requestId = exchange.getProperty(REQUEST_ID, String.class);
-            String callbackUrl = exchange.getProperty(CALLBACK, String.class);
-            String registeringInstitutionId = exchange.getProperty(HEADER_REGISTERING_INSTITUTE_ID, String.class);
-            logger.info("Request metadata - ID: {}, RegisteringInstitution: {}, Callback: {}", requestId, registeringInstitutionId,
-                    callbackUrl);
-            AccountMapperRequestDTO accountMapperRequestDTO = new AccountMapperRequestDTO(requestId, registeringInstitutionId,
-                    beneficiaryDTOList);
-            String requestBody = objectMapper.writeValueAsString(accountMapperRequestDTO);
-            // the body lists every payee identity: its size only, as personal data stays out of the log (PHEE-515)
-            logger.info("Request body to send to identity mapper: {} chars", requestBody.length());
-
-            exchange.getIn().setHeader(CALLBACK, callbackUrl);
-            exchange.getIn().setHeader(REGISTERING_INSTITUTION_ID, registeringInstitutionId);
-            exchange.getIn().setHeader("Content-type", "application/json");
-            exchange.getIn().setBody(requestBody);
-        }).setHeader(Exchange.HTTP_METHOD, constant("POST"))
-                .toD(identityAccountMapperProperties.hostname() + identityAccountMapperProperties.batchAccountLookup())
-                .log("API Response: ${body}");
 
     }
 

@@ -5,15 +5,10 @@ import static org.mifos.processor.bulk.zeebe.ZeebeVariables.FILE_NAME;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.ORDERED_BY;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.ORDERING_FAILED;
 
-import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
 import org.apache.camel.Exchange;
 import org.apache.camel.support.DefaultExchange;
 import org.mifos.processor.bulk.camel.routes.RouteId;
-import org.mifos.processor.bulk.schema.Transaction;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -44,57 +39,4 @@ public class OrderingWorker extends BaseWorker {
             client.newCompleteCommand(job.getKey()).variables(variables).send();
         });
     }
-
-    private void removeDuplicates(List<Transaction> transactionList, boolean orderingEnabled) {
-        if (orderingEnabled) {
-            removeDuplicatesIfOrderingEnabled(transactionList);
-            return;
-        }
-        removeDuplicatesIfOrderingDisabled(transactionList);
-    }
-
-    private void removeDuplicatesIfOrderingEnabled(List<Transaction> transactionList) {
-
-        for (int i = 0; i < transactionList.size() - 1; i++) {
-            Transaction currentTransaction = transactionList.get(i);
-            Transaction nextTransaction = transactionList.get(i + 1);
-
-            if (currentTransaction == null || nextTransaction == null) {
-                continue;
-            }
-            String currentPayeeDetail = fetchPayeeDetail(currentTransaction);
-            String nextPayeeDetail = fetchPayeeDetail(nextTransaction);
-
-            if (currentPayeeDetail.equals(nextPayeeDetail)) {
-                currentTransaction.setNote("Duplicate transaction.");
-            }
-        }
-    }
-
-    private void removeDuplicatesIfOrderingDisabled(List<Transaction> transactionList) {
-        Set<String> set = new HashSet<>();
-
-        if (Objects.isNull(transactionList)) {
-            return;
-        }
-
-        for (Transaction transaction : transactionList) {
-            String payeeDetail = fetchPayeeDetail(transaction);
-            if (set.contains(payeeDetail)) {
-                transaction.setNote("Duplicate transaction.");
-            } else {
-                set.add(payeeDetail);
-            }
-        }
-    }
-
-    private String fetchPayeeDetail(Transaction transaction) {
-        String payeeIdentifier = transaction.getPayeeIdentifier();
-        String payeeIdentifierType = transaction.getPayeeIdentifierType();
-        String amount = transaction.getAmount();
-        String currency = transaction.getCurrency();
-
-        return String.format("%s%s%s%s", payeeIdentifier, payeeIdentifierType, amount, currency);
-    }
-
 }

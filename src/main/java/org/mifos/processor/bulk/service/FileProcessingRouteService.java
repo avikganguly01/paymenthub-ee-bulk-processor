@@ -2,7 +2,6 @@ package org.mifos.processor.bulk.service;
 
 import static org.mifos.processor.bulk.camel.config.CamelProperties.LOCAL_FILE_PATH;
 import static org.mifos.processor.bulk.camel.config.CamelProperties.OVERRIDE_HEADER;
-import static org.mifos.processor.bulk.camel.config.CamelProperties.RESULT_TRANSACTION_LIST;
 import static org.mifos.processor.bulk.camel.config.CamelProperties.TRANSACTION_LIST;
 import static org.mifos.processor.bulk.camel.config.CamelProperties.TRANSACTION_LIST_LENGTH;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.COMPLETED_AMOUNT;
@@ -23,9 +22,7 @@ import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.camel.Exchange;
 import org.mifos.processor.bulk.schema.Transaction;
-import org.mifos.processor.bulk.schema.TransactionResult;
 import org.mifos.processor.bulk.utility.Amounts;
-import org.mifos.processor.bulk.utility.CsvWriter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -57,16 +54,6 @@ public class FileProcessingRouteService {
         exchange.setProperty(ONGOING_AMOUNT, totalAmount);
         exchange.setProperty(FAILED_AMOUNT, failedAmount);
         exchange.setProperty(COMPLETED_AMOUNT, completedAmount);
-    }
-
-    @SuppressWarnings("unchecked")
-    public void updateResultFile(Exchange exchange) throws IOException {
-        String filepath = exchange.getProperty(LOCAL_FILE_PATH, String.class);
-        List<TransactionResult> transactionList = exchange.getProperty(RESULT_TRANSACTION_LIST, List.class);
-
-        Boolean overrideHeader = exchange.getProperty(OVERRIDE_HEADER, Boolean.class);
-
-        CsvWriter.writeToCsv(transactionList, TransactionResult.class, csvMapper, !Boolean.FALSE.equals(overrideHeader), filepath);
     }
 
     @SuppressWarnings("unchecked")

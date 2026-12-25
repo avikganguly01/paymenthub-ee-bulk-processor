@@ -82,13 +82,7 @@ dependencies {
     implementation 'org.apache.camel.springboot:camel-spring-boot-starter'
     implementation 'org.apache.camel:camel-undertow'
     implementation 'org.apache.camel:camel-http'
-    implementation 'org.apache.camel.springboot:camel-mail-starter'
     implementation 'org.apache.camel:camel-jackson'
-
-    // camel test dependency (camel-test was the JUnit4 module; Camel 4 ships
-    // camel-test-junit5 instead)
-    testImplementation 'org.apache.camel:camel-test-junit5'
-    testImplementation 'org.apache.camel:camel-test-spring-junit5'
 
     // cucumber test dependency: the scenarios in src/test/resources/features run under
     // `test` through the JUnit Platform suite in org.mifos.processor.cucumber.CucumberTest

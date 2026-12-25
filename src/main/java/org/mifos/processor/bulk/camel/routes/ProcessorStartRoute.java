@@ -49,7 +49,6 @@ import org.mifos.processor.bulk.properties.ApplicationProperties;
 import org.mifos.processor.bulk.properties.BatchFlowProperties;
 import org.mifos.processor.bulk.properties.CallbackProperties;
 import org.mifos.processor.bulk.properties.CsvProperties;
-import org.mifos.processor.bulk.properties.PollingApiProperties;
 import org.mifos.processor.bulk.properties.RowValidationProperties;
 import org.mifos.processor.bulk.properties.TenantImplementation;
 import org.mifos.processor.bulk.properties.TenantImplementationProperties;
@@ -91,11 +90,7 @@ public class ProcessorStartRoute extends BaseRouteBuilder {
 
     private int maxCallbackRetry;
 
-    private String pollApiTimer;
-
     private List<String> columnNames;
-
-    private int csvSize;
 
     private final Logger logger = LoggerFactory.getLogger(this.getClass());
 
@@ -138,7 +133,6 @@ public class ProcessorStartRoute extends BaseRouteBuilder {
         // this step is done to make sure the file format of CSV is not altered and only the data is updated based on
         // config
         from("direct:update-incoming-data").id("direct:update-incoming-data").log("direct:update-incoming-data")
-                // [LOCAL_FILE_PATH] is already set in [direct:validateFileSyncResponse] route
                 // FIXED: Prepend "/" because files are saved to root directory by FileStorageServiceImpl
                 // (Paths.get(""))
                 .process(exchange -> {
@@ -158,52 +152,12 @@ public class ProcessorStartRoute extends BaseRouteBuilder {
                 .to("direct:update-incoming-data").bean(ProcessorStartRouteService.class, "startBatchProcessCsv")
                 .log("Completed route direct:start-batch-process-csv").bean(ProcessorStartRouteService.class, "pollingOutput");
 
-        from("direct:start-batch-process-raw").id("direct:start-batch-process-raw").log("Starting route direct:start-batch-process-raw")
-                .process(exchange -> {
-                    JSONObject response = new JSONObject();
-                    response.put("batch_id", UUID.randomUUID().toString());
-                    response.put("request_id", UUID.randomUUID().toString());
-                    response.put("status", "queued");
-                    exchange.getIn().setBody(response.toString());
-                }).log("Completed route direct:start-batch-process-raw");
-
         from("direct:executeBatch").id("direct:executeBatch").log("Starting route direct:executeBatch")
                 .bean(ProcessorStartRouteService.class, "validateTenant").bean(ProcessorStartRouteService.class, "executeBatch").choice()
-                .when(exchange -> exchange.getProperty(BATCH_REQUEST_TYPE, String.class).equalsIgnoreCase("raw"))
-                .bean(ProcessorStartRouteService.class, "startBatchProcessRaw")
                 .when(exchange -> exchange.getProperty(BATCH_REQUEST_TYPE, String.class).equalsIgnoreCase("csv"))
                 .to("direct:start-batch-process-csv").otherwise()
                 .setBody(exchange -> getUnsupportedTypeJson(exchange.getProperty(BATCH_REQUEST_TYPE, String.class)).toString())
                 .log("Completed execution of route rest:POST:/batchtransactions");
-
-        from("direct:pollingOutput").id("direct:pollingOutput").log("Started pollingOutput route").process(exchange -> {
-            JSONObject json = new JSONObject();
-            json.put("PollingPath", "/batch/Summary/" + exchange.getProperty(BATCH_ID));
-            json.put("SuggestedCallbackSeconds", pollApiTimer);
-            exchange.getIn().setBody(json.toString());
-            exchange.getIn().setHeader(Exchange.HTTP_RESPONSE_CODE, 202);
-        });
-
-        from("direct:validateFileSyncResponse").id("direct:validateFileSyncResponse").log("Starting route direct:validateFileSyncResponse")
-                .process(exchange -> {
-                    // move this logic to spring
-                    String fileName = exchange.getIn().getHeader(FILE_NAME, String.class);
-                    File file = new File(fileName);
-
-                    // check the file structure
-                    int fileSize = (int) file.length();
-                    if (fileSize > csvSize) {
-                        setErrorResponse(exchange, 400, "File too big",
-                                "The file uploaded is too big. " + "Please upload a file and try again.");
-                    } else if (!verifyCsv(file)) {
-                        setErrorResponse(exchange, 400, "Invalid file structure",
-                                "The file uploaded contains wrong structure." + " Please upload correct file columns and try again.");
-                    } else {
-                        logger.debug("Filename: {}", fileName);
-                        setResponse(exchange, 200);
-                    }
-
-                }).log("Completed route direct:validateFileSyncResponse");
 
         from("direct:validate-file").id("direct:validate-file").log("Starting route direct:validate-file").process(exchange -> {
             File f = new File(exchange.getIn().getHeader(FILE_NAME, String.class));
@@ -425,15 +379,5 @@ public class ProcessorStartRoute extends BaseRouteBuilder {
     @Autowired
     void useCsvPropertiesForProcessorStartRoute(CsvProperties csv) {
         this.columnNames = csv.columnNames();
-        this.csvSize = csv.size();
-    }
-
-    /**
-     * From {@link PollingApiProperties} (PHEE-547: these were {@code @Value} fields). Named after the class, so a
-     * subclass's can't override it.
-     */
-    @Autowired
-    void usePollingApiPropertiesForProcessorStartRoute(PollingApiProperties pollingApi) {
-        this.pollApiTimer = pollingApi.timer();
     }
 }

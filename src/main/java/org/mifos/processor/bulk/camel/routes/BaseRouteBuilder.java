@@ -1,7 +1,6 @@
 package org.mifos.processor.bulk.camel.routes;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.camunda.zeebe.client.ZeebeClient;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -21,9 +20,6 @@ public abstract class BaseRouteBuilder extends RouteBuilder {
 
     @Autowired
     public OperationsAppProperties operationsAppProperties;
-
-    @Autowired
-    ZeebeClient zeebeClient;
 
     protected String awsS3BaseUrl;
 

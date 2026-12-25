@@ -22,8 +22,6 @@ public final class ZeebeVariables {
     public static final String TRANSACTION_TYPE = "transactionType";
     public static final String BATCH_ID = "batchId";
     public static final String SUB_BATCH_ID = "subBatchId";
-    public static final String IS_SAMPLE_READY = "isSampleReady";
-    public static final String SAMPLED_TX_IDS = "sampledTransactionIds";
 
     public static final String PARTY_LOOKUP_FAILED = "partyLookupFailed";
     public static final String APPROVAL_FAILED = "approvalFailed";

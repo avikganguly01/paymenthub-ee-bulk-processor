@@ -11,10 +11,8 @@ import static org.mifos.processor.bulk.zeebe.ZeebeVariables.DUPLICATE_TRANSACTIO
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.FAILED_TRANSACTION_FILE;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import org.mifos.processor.bulk.schema.Transaction;
@@ -81,31 +79,6 @@ public class DeDuplicationRoute extends BaseRouteBuilder {
                         exchange.setProperty(DE_DUPLICATION_FAILED, false);
                     }
                 }).otherwise().log("No duplicate transaction found").setProperty(DE_DUPLICATION_FAILED, constant(false)).endChoice();
-    }
-
-    private void removeDuplicatesIfOrderingDisabled(List<Transaction> transactionList) {
-        Set<String> set = new HashSet<>();
-
-        if (Objects.isNull(transactionList)) {
-            return;
-        }
-
-        for (Transaction transaction : transactionList) {
-            String payeeDetail = fetchPayeeDetail(transaction);
-            if (set.contains(payeeDetail)) {
-                transaction.setNote("Duplicate transaction.");
-            } else {
-                set.add(payeeDetail);
-            }
-        }
-    }
-
-    private Map<String, Transaction> getTransactionPayeeDetailHashMap(List<Transaction> transactionList) {
-        Map<String, Transaction> payeeDetailTransactionMap = new HashMap<>();
-        for (Transaction transaction : transactionList) {
-            payeeDetailTransactionMap.put(fetchPayeeDetail(transaction), transaction);
-        }
-        return payeeDetailTransactionMap;
     }
 
     private String fetchPayeeDetail(Transaction transaction) {
