@@ -316,7 +316,8 @@ public class BatchIntake {
                 : new Program.Account(program.getIdentifierType(), program.getIdentifierValue());
         if (account == null) {
             // each row then keeps its payer and is refused where it posts (the payer isn't this bank's customer)
-            log.warn("No account for the programme at this bank (budget-account banks): the handed-off batch keeps its payers");
+            log.warn("Programme {} of {} has no account at {} (budget-account banks): the handed-off batch keeps its payers",
+                    program.getId(), institution.getId(), text(request, HEADER_PLATFORM_TENANT_ID));
             return null;
         }
         rows.forEach(row -> {
@@ -380,20 +381,21 @@ public class BatchIntake {
     }
 
     /** Null when the workflow started, else the 500 that says it didn't. */
-    private CamelApiResponse startWorkflow(Headers request, String batchId, Map<String, Object> variables) {
+    CamelApiResponse startWorkflow(Headers request, String batchId, Map<String, Object> variables) {
         String tenant = text(request, HEADER_PLATFORM_TENANT_ID);
         // GovStack mode, where an institution is named, has its own workflow
         String flow = StringUtils.hasText(text(request, HEADER_REGISTERING_INSTITUTE_ID)) ? "batch-transactions-govstack"
                 : "batch-transactions";
-        log.info("Batch {}: starting the {} workflow", batchId, flow);
+        String workflowId = Utils.getTenantSpecificWorkflowId(workflowFor(tenant, flow), tenant);
+        log.info("Batch {}: starting the workflow {}", batchId, workflowId);
         try {
-            zeebe.startZeebeWorkflow(Utils.getTenantSpecificWorkflowId(workflowFor(tenant, flow), tenant), "", variables);
+            zeebe.startZeebeWorkflow(workflowId, "", variables);
             return null;
         } catch (ClientStatusException e) {
-            log.error("Zeebe did not start the workflow of batch {}: {}", batchId, e.getStatusCode());
+            log.error("Zeebe did not start the workflow {} of batch {}: {}", workflowId, batchId, e.getStatusCode());
             throw e;
         } catch (Exception e) {
-            log.error("Zeebe did not start the workflow of batch {}: {}", batchId, e.getClass().getSimpleName());
+            log.error("Zeebe did not start the workflow {} of batch {}: {}", workflowId, batchId, e.getClass().getSimpleName());
             JSONObject error = new JSONObject();
             error.put("errorCode", 500);
             error.put("errorDescription", "Unable to start zeebe workflow");

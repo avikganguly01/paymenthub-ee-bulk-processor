@@ -5,21 +5,17 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import com.fasterxml.jackson.databind.MappingIterator;
 import com.fasterxml.jackson.dataformat.csv.CsvMapper;
 import com.fasterxml.jackson.dataformat.csv.CsvSchema;
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.io.Reader;
-import java.io.UncheckedIOException;
+import java.io.StringReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Objects;
 import org.mifos.connector.common.worker.TryAgainException;
 import org.mifos.processor.bulk.properties.ApplicationProperties;
 import org.mifos.processor.bulk.schema.Transaction;
 import org.mifos.processor.bulk.schema.TransactionResult;
 import org.mifos.processor.bulk.utility.CsvWriter;
-import org.mifos.processor.bulk.utility.Utils;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import org.springframework.util.FileSystemUtils;
@@ -39,11 +35,11 @@ public class BatchFiles {
     }
 
     public List<Transaction> rows(String name) {
-        byte[] content = content(name);
-        try (Reader reader = new InputStreamReader(new ByteArrayInputStream(content), UTF_8)) {
-            return parse(csvMapper, reader);
+        String content = new String(content(name), UTF_8);
+        try {
+            return parse(csvMapper, new StringReader(content));
         } catch (IOException | RuntimeException e) {
-            throw unreadable(name, e);
+            throw failed("read", name, e);
         }
     }
 
@@ -66,11 +62,20 @@ public class BatchFiles {
 
     /** One header, first's rows, then second's. */
     public void merge(String first, String second, String target) {
-        store(target, file -> {
-            Files.write(file, content(first));
-            Path rest = Files.write(Files.createTempFile(file.getParent(), "second", null), content(second));
-            Utils.mergeCsvFile(file.toString(), rest.toString());
-        });
+        String merged = joined(new String(content(first), UTF_8), new String(content(second), UTF_8));
+        store(target, file -> Files.writeString(file, merged));
+    }
+
+    private static String joined(String first, String second) {
+        if (first.isEmpty()) {
+            return second;
+        }
+        int headerEnd = second.indexOf('\n');
+        String rows = headerEnd < 0 ? "" : second.substring(headerEnd + 1);
+        if (rows.isEmpty()) {
+            return first;
+        }
+        return first + (first.endsWith("\n") ? "" : "\n") + rows;
     }
 
     public boolean exists(String name) {
@@ -79,16 +84,15 @@ public class BatchFiles {
 
     private byte[] content(String name) {
         try {
-            // the Azure storage answers null when it fails
-            return Objects.requireNonNull(storage.downloadFile(name, bucket));
+            return storage.downloadFile(name, bucket);
         } catch (RuntimeException e) {
-            throw unreadable(name, e);
+            throw failed("read", name, e);
         }
     }
 
     /** Without the exception as the cause: a parser's message quotes the file. */
-    private static TryAgainException unreadable(String name, Exception e) {
-        return new TryAgainException("Could not read " + name + " (" + e.getClass().getSimpleName() + ")");
+    private static TryAgainException failed(String action, String name, Exception e) {
+        return new TryAgainException("Could not " + action + " " + name + " (" + e.getClass().getSimpleName() + ")");
     }
 
     private interface Content {
@@ -106,8 +110,8 @@ public class BatchFiles {
             } finally {
                 FileSystemUtils.deleteRecursively(folder);
             }
-        } catch (IOException e) {
-            throw new UncheckedIOException("Could not store " + name, e);
+        } catch (IOException | RuntimeException e) {
+            throw failed("store", name, e);
         }
     }
 }

@@ -43,8 +43,6 @@ public final class CamelProperties {
 
     public static final String CALLBACK_RESPONSE_CODE = "responseCode";
 
-    public static final String BATCH_REQUEST_TYPE = "batchRequestType";
-
     public static final String RESULT_TRANSACTION_LIST = "resultTransactionList";
 
     public static final String ZEEBE_VARIABLE = "zeebeVariable";
@@ -84,8 +82,6 @@ public final class CamelProperties {
      */
     public static final String HEADER_PROGRAM_INSTITUTION_ID = "X-Program-Institution-ID";
 
-    public static final String PROGRAM_INSTITUTION_ID = "programInstitutionId";
-
     /** True while init-sub-batch runs for a crediting batch handed to this tenant to pay (PHEE-486). */
     public static final String HANDED_OFF = "handedOff";
 
@@ -93,7 +89,6 @@ public final class CamelProperties {
     public static final String REQUEST_MODE = "requestMode";
     public static final String REGISTERING_INSTITUTE_ID = "registeringInstituteId";
     public static final String PROGRAM_ID = "programId";
-    public static final String IS_UPDATED = "isUpdated";
     public static final String HEADER_PLATFORM_TENANT_ID = "Platform-TenantId";
     public static final String HEADER_CLIENT_CORRELATION_ID = "X-CorrelationID";
     public static final String CLIENT_CORRELATION_ID = "clientCorrelationId";

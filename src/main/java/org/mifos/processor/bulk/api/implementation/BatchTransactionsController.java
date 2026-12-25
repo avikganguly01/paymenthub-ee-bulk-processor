@@ -205,7 +205,6 @@ public class BatchTransactionsController implements BatchTransactions {
         try {
             // Extract transaction results from payload
             // Expected format: status, transactionId, completedTimestamp, etc.
-            String status = getPayloadValue(executionPayload, "status");
             String transactionId = getPayloadValue(executionPayload, "transactionId");
             String batchId = getPayloadValue(executionPayload, "batchId");
 

@@ -13,11 +13,11 @@ import org.mifos.processor.bulk.utility.Headers;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** PHEE-486: a crediting batch handed to a bank is paid from the programme's account at that bank. */
-class ProcessorStartRouteServicePayerTest {
+class ProgrammePayerTest {
 
     private final BatchIntake intake = new BatchIntake();
 
-    ProcessorStartRouteServicePayerTest() {
+    ProgrammePayerTest() {
         RegisteringInstitutionConfig greenbank = new RegisteringInstitutionConfig();
         greenbank.setId("greenbank");
         greenbank.setPrograms(List.of(new Program("SocialWelfare", "Social Welfare", "MSISDN", "0413509790",

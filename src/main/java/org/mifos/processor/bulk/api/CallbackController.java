@@ -7,8 +7,6 @@ import static org.mifos.processor.bulk.zeebe.ZeebeVariables.AUTHORIZATION_STATUS
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.AUTHORIZATION_SUCCESSFUL;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.CLIENT_CORRELATION_ID;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.camunda.zeebe.client.ZeebeClient;
 import java.time.Duration;
 import java.util.HashMap;
@@ -28,16 +26,12 @@ public class CallbackController {
     @Autowired
     private ZeebeClient zeebeClient;
 
-    @Autowired
-    ObjectMapper objectMapper;
-
     protected Logger logger = LoggerFactory.getLogger(this.getClass());
 
     private static final String EXPECTED_AUTH_STATUS = "Y";
 
     @PostMapping("/authorization/callback")
-    public ResponseEntity<Object> handleAuthorizationCallback(@RequestBody AuthorizationResponse authResponse)
-            throws JsonProcessingException {
+    public ResponseEntity<Object> handleAuthorizationCallback(@RequestBody AuthorizationResponse authResponse) {
         logger.info("Callback received");
         Map<String, Object> variables = new HashMap<>();
 

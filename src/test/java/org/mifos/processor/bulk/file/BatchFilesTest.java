@@ -70,7 +70,8 @@ class BatchFilesTest {
     void nothingIsLeftOnDisk() {
         files.saveRows("b.csv", List.of(row("1")));
         bucket.failUploadsAfter(0);
-        assertThatThrownBy(() -> files.saveRows("c.csv", List.of(row("1")))).hasMessageContaining("Unable to execute");
+        assertThatThrownBy(() -> files.saveRows("c.csv", List.of(row("1")))).isInstanceOf(TryAgainException.class)
+                .hasMessage("Could not store c.csv (SdkClientException)");
 
         assertThat(localCopies).hasSize(2).allSatisfy(file -> assertThat(file.getParentFile()).doesNotExist());
     }
@@ -85,5 +86,25 @@ class BatchFilesTest {
         assertThat(bucket.content("ab.csv")).isEqualTo(HEADER + "\n1,r1,x,0710,7,Zoë\n2,r2,x,0711,8,y\n");
         assertThat(files.exists("ab.csv")).isTrue();
         assertThat(files.exists("abc.csv")).isFalse();
+    }
+
+    @Test
+    void anEmptyFirstFileLeavesTheSecondsHeader() {
+        bucket.put("a.csv", "");
+        bucket.put("b.csv", HEADER + "\n2,r2,x,0711,8,y\n");
+
+        files.merge("a.csv", "b.csv", "ab.csv");
+
+        assertThat(bucket.content("ab.csv")).isEqualTo(bucket.content("b.csv"));
+    }
+
+    @Test
+    void aSecondFileWithoutRowsAddsNothing() {
+        bucket.put("a.csv", HEADER + "\n1,r1,x,0710,7,z\n");
+        bucket.put("b.csv", HEADER);
+
+        files.merge("a.csv", "b.csv", "ab.csv");
+
+        assertThat(bucket.content("ab.csv")).isEqualTo(bucket.content("a.csv"));
     }
 }

@@ -20,7 +20,7 @@ import org.mifos.processor.bulk.utility.Headers;
  * PHEE-552 review: a step that failed after the file checks had set 200 left that 200 for a batch that never started.
  * The intake now answers 500 for any failure, and still turns a Zeebe ClientStatusException into the 412 path.
  */
-class BatchIntakeSenderTest {
+class BatchIntakeTest {
 
     private final BatchIntake intake = spy(new BatchIntake());
 
