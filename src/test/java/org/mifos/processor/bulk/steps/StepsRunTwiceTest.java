@@ -3,6 +3,8 @@ package org.mifos.processor.bulk.steps;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -120,6 +122,21 @@ class StepsRunTwiceTest extends BulkRecording {
         subBatches(second).forEach(subBatch -> subBatch.remove("startedAt"));
         assertThat(second).isEqualTo(first);
         assertThat(bucket.names()).isEqualTo(names);
+    }
+
+    @Test
+    void twoBatchesShareNoSubBatch() {
+        bucket.put("b.csv", FILE);
+        bucket.put("c.csv", FILE);
+        Map<String, Object> other = new HashMap<>(JOB);
+        other.put("filename", "c.csv");
+
+        List<Map<String, Object>> all = new ArrayList<>(subBatches(completed("splitting", JOB)));
+        all.addAll(subBatches(completed("splitting", other)));
+
+        assertThat(all).hasSize(4);
+        assertThat(all).extracting("subBatchId").doesNotHaveDuplicates();
+        assertThat(all).extracting("requestFile").doesNotHaveDuplicates();
     }
 
     @SuppressWarnings("unchecked")
