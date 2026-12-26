@@ -44,7 +44,7 @@ Content-Type: application/json
 }
 ```
 
-The authorizer answers `202`. bulk-processor accepts any 2xx; an error status fails the job.
+The authorizer answers `202`. bulk-processor accepts any 2xx; an error status fails the job, which is tried three times in all and then stops for a person.
 
 bulk-processor doesn't send the request when the batch has no single payer or no currency. It declines the batch itself, with the reason.
 

@@ -18,7 +18,7 @@ import org.springframework.validation.annotation.Validated;
  * <p>
  * Before this class, {@code identity_account_mapper.hostname} was read by five separate {@code @Value} fields under
  * three different names - identityURL, identityMapperURL, identityEndpoint - which is how you end up unsure whether two
- * routes are talking to the same host.
+ * classes are talking to the same host.
  *
  * <p>
  * {@code batch-lookup-max-attempts} and {@code batch-lookup-retry-delay}: when account-mapper's account check can't

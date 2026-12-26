@@ -155,6 +155,25 @@ class SubBatchesTest extends BulkRecording {
         assertThat(idsSent()).containsExactly("r-0", "r-2");
     }
 
+    /** The header would have a question mark for the digit, and for the digit of any other row. */
+    @Test
+    void aRowWithAnIdThatAHeaderCannotCarryIsNotSent() {
+        bucket.put("s.csv", THREE_ROWS.replace("r-1", "r-१"));
+        channelAnswers(200, 200, 200);
+
+        assertListed(completed("initSubBatch", JOB), false);
+        assertThat(idsSent()).containsExactly("r-0", "r-2");
+    }
+
+    @Test
+    void aRowWithAnAccentInItsIdIsSent() {
+        bucket.put("s.csv", THREE_ROWS.replace("r-1", "r-é"));
+
+        completed("initSubBatch", JOB);
+
+        assertThat(idsSent()).containsExactly("r-0", "r-é", "r-2");
+    }
+
     @Test
     void aHandedOverRowWithoutARequestIdIsNotSent() {
         bucket.put("s.csv", THREE_ROWS.replace("r-1", ""));

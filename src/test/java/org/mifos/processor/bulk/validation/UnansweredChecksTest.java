@@ -15,7 +15,6 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.web.client.RestClient;
 
-/** When account-mapper or a bank doesn't answer, the log has the kind of problem only. */
 @ExtendWith(OutputCaptureExtension.class)
 class UnansweredChecksTest {
 

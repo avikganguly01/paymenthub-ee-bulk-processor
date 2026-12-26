@@ -21,7 +21,7 @@ class RejectedPayeesTest {
 
     @Test
     void whatZeebesMapperWritesReadsBackAsRejectedPayees() {
-        // the route sets the variable through the Zeebe client; the send-callback job gets it back as JSON maps
+        // the step sets the variable through the Zeebe client; the send-callback job gets it back as JSON maps
         ZeebeObjectMapper zeebe = new ZeebeObjectMapper();
         Object fromZeebe = zeebe.fromJsonAsMap(zeebe.toJson(Map.of("rejectedPayees", List.of(ONE)))).get("rejectedPayees");
 

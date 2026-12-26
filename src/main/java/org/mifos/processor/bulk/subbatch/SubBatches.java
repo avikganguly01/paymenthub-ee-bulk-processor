@@ -168,7 +168,8 @@ public class SubBatches {
             if (id == null || !ids.add(id.strip())) {
                 // channel may take a second row with the ID for a repeat, and answer as it did for the first without
                 // paying it
-                log.warn("Row {} of {} isn't sent: its request ID is {}", i + 1, file, id == null ? "missing" : "used by an earlier row");
+                log.warn("Row {} of {} isn't sent: its request ID is {}", i + 1, file,
+                        id == null ? "missing, or no header can carry it" : "used by an earlier row");
                 refused++;
                 continue;
             }
@@ -203,11 +204,12 @@ public class SubBatches {
 
     /**
      * The same in every run: channel recognises a row by it, and would pay a row with a new one again. A handed-off row
-     * without one gets none: a second hand-over of the same rows has other file names.
+     * without one gets none: a second hand-over of the same rows has other file names. Nor does a row whose ID has a
+     * character that arrives in a header as a question mark, because it would be the same ID as another row's.
      */
     private static String requestId(String file, int index, Transaction row, boolean handedOff) {
         if (StringUtils.hasText(row.getRequestId())) {
-            return row.getRequestId();
+            return row.getRequestId().chars().allMatch(c -> c <= 0xFF && !Character.isISOControl(c)) ? row.getRequestId() : null;
         }
         return handedOff ? null : file.replaceFirst("\\.csv$", "") + "-" + (index + 1);
     }

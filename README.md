@@ -68,14 +68,21 @@ sub-batch may have been paid. Check them before you pay them again.**
   of the row.
 - Of the rows with the same `request_id` in one sub-batch, only the first is sent, and the sub-batch is listed as
   failed. Spaces around an ID don't make it another one.
+- A row whose `request_id` has a character outside Latin-1, such as `१`, isn't sent, and the sub-batch is listed as
+  failed. An HTTP header can't carry such a character, so channel couldn't tell two such IDs apart.
 - Rows with the same `request_id` in different sub-batches or batches aren't noticed: channel may take the later one for
   a repeat and not pay it, and its sub-batch still counts as sent.
 - A row without a `request_id` gets the ID `<sub-batch file name without .csv>-<position>`. This happens only with
   `config.row-validation.enabled=false`. A new upload of the same file has other file names and pays such a row again.
   In a sub-batch that another tenant handed over, a row without a `request_id` isn't sent.
 
+If merging the result files fails after the last try, the client is told that the batch failed, although its payments
+were started. Check the batch before you pay it again.
+
 ## Before you upgrade
 
+- Let batches under way finish before you upgrade channel, and again before you upgrade this service. Stop every old copy
+  before the first new one starts. Otherwise a step that an old copy began can run again in a new one and pay rows twice.
 - Nothing listens on the port that `camel.server-port` (`CAMEL_SERVER_PORT`) set. All paths and health checks are on
   `server.port`.
 - `/actuator/health` has no Camel entries any more.
