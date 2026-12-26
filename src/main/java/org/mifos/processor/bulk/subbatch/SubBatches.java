@@ -165,8 +165,9 @@ public class SubBatches {
         for (int i = 0; i < rows.size(); i++) {
             Transaction row = rows.get(i);
             String id = requestId(file, i, row, handedOff);
-            if (id == null || !ids.add(id)) {
-                // channel would answer a second row with the ID as it answered the first, without paying it
+            if (id == null || !ids.add(id.strip())) {
+                // channel may take a second row with the ID for a repeat, and answer as it did for the first without
+                // paying it
                 log.warn("Row {} of {} isn't sent: its request ID is {}", i + 1, file, id == null ? "missing" : "used by an earlier row");
                 refused++;
                 continue;

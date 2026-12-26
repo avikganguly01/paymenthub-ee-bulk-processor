@@ -145,9 +145,10 @@ class SubBatchesTest extends BulkRecording {
         assertThat(idsSent()).isEqualTo(firstIds);
     }
 
-    @Test
-    void theSecondRowWithAnIdIsNotSent() {
-        bucket.put("s.csv", THREE_ROWS.replace("r-1", "r-0"));
+    @ParameterizedTest
+    @ValueSource(strings = { "r-0", "r-0 " })
+    void theSecondRowWithAnIdIsNotSent(String second) {
+        bucket.put("s.csv", THREE_ROWS.replace("r-1", second));
         channelAnswers(200, 200, 200);
 
         assertListed(completed("initSubBatch", JOB), false);
