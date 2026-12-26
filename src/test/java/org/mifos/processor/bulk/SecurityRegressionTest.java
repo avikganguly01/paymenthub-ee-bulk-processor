@@ -37,7 +37,7 @@ class SecurityRegressionTest {
 
     @Test
     void noJvmWideHostnameVerifierOverride() throws IOException {
-        // the account lookup switched hostname checking off for every HTTPS call in the JVM after each lookup
+        // it would apply to every HTTPS call of the service
         assertThat(mainSources()).noneMatch(source -> source.contains("setDefaultHostnameVerifier"));
     }
 }

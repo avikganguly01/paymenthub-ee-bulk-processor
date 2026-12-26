@@ -24,9 +24,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
@@ -44,6 +46,7 @@ import org.mifos.processor.bulk.utility.Amounts;
 import org.mifos.processor.bulk.utility.Utils;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
+import org.springframework.web.client.ResourceAccessException;
 
 /**
  * Starts the payments of one sub-batch: sends each row to channel, or hands the sub-batch over ({@link HandOver}). The
@@ -149,16 +152,25 @@ public class SubBatches {
         return variables.get(PROGRAM_BATCH_ID) != null && !variables.get(PROGRAM_BATCH_ID).toString().isBlank();
     }
 
-    /** False if channel refused a row. If it is unclear whether it took one, all rows are sent before this fails. */
+    /** False if a row was refused. If it is unclear whether channel took one, all rows are sent before this fails. */
+    @SuppressWarnings("checkstyle:AvoidHidingCauseException") // the text names it
     private boolean send(Map<String, Object> variables, String file, List<Transaction> rows, PaymentModeMapping mode) {
         boolean handedOff = isHandedOff(variables);
         BiFunction<Transaction, Boolean, String> payload = payloads.getApiPayloadSetter(mode.getId());
         SubBatchEntity subBatch = subBatch(variables, file);
         String tenant = (String) variables.get(TENANT_ID);
+        Set<String> ids = new HashSet<>();
         int refused = 0;
         int unclear = 0;
         for (int i = 0; i < rows.size(); i++) {
             Transaction row = rows.get(i);
+            String id = requestId(file, i, row, handedOff);
+            if (id == null || !ids.add(id)) {
+                // channel would answer a second row with the ID as it answered the first, without paying it
+                log.warn("Row {} of {} isn't sent: its request ID is {}", i + 1, file, id == null ? "missing" : "used by an earlier row");
+                refused++;
+                continue;
+            }
             Map<String, String> headers = new HashMap<>();
             headers.put(HEADER_PLATFORM_TENANT_ID, tenant);
             // a handed-off crediting batch pays its bank's own customers (PHEE-486)
@@ -167,25 +179,36 @@ public class SubBatches {
             // channel can key a payment by it in place of the sub-batch: a hand-off started twice pays the same rows
             // in two crediting batches with their own sub-batch IDs (PHEE-486)
             headers.put(HEADER_PROGRAM_BATCH_ID, handedOff ? variables.get(PROGRAM_BATCH_ID).toString() : null);
-            headers.put(HEADER_CLIENT_CORRELATION_ID, requestId(file, i, row));
+            headers.put(HEADER_CLIENT_CORRELATION_ID, id);
             headers.values().removeIf(Objects::isNull);
-            switch (channel.send(mode.getEndpoint(), headers, payload.apply(row, handedOff))) {
-                case REFUSED -> refused++;
-                case UNCLEAR -> unclear++;
-                default -> {
+            try {
+                switch (channel.send(mode.getEndpoint(), headers, payload.apply(row, handedOff))) {
+                    case REFUSED -> refused++;
+                    case UNCLEAR -> unclear++;
+                    case SENT -> {
+                    }
                 }
+            } catch (ResourceAccessException e) {
+                throw new TryAgainException("Channel can't be reached at row " + (i + 1) + " of " + rows.size() + " of " + file + ": "
+                        + e.getCause().getClass().getSimpleName());
             }
         }
-        log.info("Sub-batch {}: {} rows sent to channel, {} refused, {} unclear", file, rows.size(), refused, unclear);
+        log.info("Sub-batch {}: {} rows, {} refused, {} unclear", file, rows.size(), refused, unclear);
         if (unclear > 0) {
             throw new TryAgainException(unclear + " of " + rows.size() + " rows of " + file + " got no clear answer from channel");
         }
         return refused == 0;
     }
 
-    /** The same in every run: channel recognises a row by it, and would pay a row with a new one again. */
-    private static String requestId(String file, int index, Transaction row) {
-        return StringUtils.hasText(row.getRequestId()) ? row.getRequestId() : file.replaceFirst("\\.csv$", "") + "-" + (index + 1);
+    /**
+     * The same in every run: channel recognises a row by it, and would pay a row with a new one again. A handed-off row
+     * without one gets none: a second hand-over of the same rows has other file names.
+     */
+    private static String requestId(String file, int index, Transaction row, boolean handedOff) {
+        if (StringUtils.hasText(row.getRequestId())) {
+            return row.getRequestId();
+        }
+        return handedOff ? null : file.replaceFirst("\\.csv$", "") + "-" + (index + 1);
     }
 
     /** Null for a batch that wasn't split. */

@@ -46,8 +46,9 @@ public class ChannelClient {
                 return Answer.SENT;
             }
             log.warn("Channel answered {} to transaction {}", status, id);
-            // channel answers 4xx only when it started nothing, apart from 409: a request with this ID is still running
-            return status >= 400 && status < 500 && status != 409 ? Answer.REFUSED : Answer.UNCLEAR;
+            // 409: a request with this ID is still running. 406: the payment may have started. After any other 4xx it
+            // didn't
+            return status >= 400 && status < 500 && status != 409 && status != 406 ? Answer.REFUSED : Answer.UNCLEAR;
         } catch (ResourceAccessException e) {
             if (notConnected(e.getCause())) {
                 throw e;

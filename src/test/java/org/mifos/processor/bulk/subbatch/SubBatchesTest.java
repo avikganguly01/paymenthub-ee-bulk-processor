@@ -69,7 +69,7 @@ class SubBatchesTest extends BulkRecording {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = { 504, 409, 500, 202, 302, LOST })
+    @ValueSource(ints = { 504, 409, 406, 500, 202, 302, LOST })
     void oneUnclearRowRunsTheSubBatchAgain(int unclear) {
         channelAnswers(200, unclear, 200);
 
@@ -94,15 +94,18 @@ class SubBatchesTest extends BulkRecording {
         assertThat(idsSent()).hasSize(3);
     }
 
-    /** Nobody listens, or nobody signed the certificate. */
+    /** Nobody listens, nobody knows the host, or nobody signed the certificate. */
     @ParameterizedTest
-    @ValueSource(booleans = { false, true })
-    void anUnreachableChannelEndsTheAttempt(boolean listens) {
+    @CsvSource({ "https://localhost:1, HttpHostConnectException", "https://unknown.invalid, UnknownHostException",
+            "the test server, SSLHandshakeException" })
+    void anUnreachableChannelEndsTheAttempt(String address, String problem) {
         ChannelClient unreachable = spy(new ChannelClient(RestClients.builder().build(),
-                new ChannelProperties("https://localhost:" + (listens ? OTHERS.httpsPort() : 1))));
+                new ChannelProperties(address.replace("the test server", "https://localhost:" + OTHERS.httpsPort()))));
         ReflectionTestUtils.setField(subBatches, "channel", unreachable);
         try {
-            assertTriedAgain(zeebe.run("initSubBatch", JOB));
+            Outcome outcome = zeebe.run("initSubBatch", JOB);
+            assertTriedAgain(outcome);
+            assertThat(outcome.message()).isEqualTo("Channel can't be reached at row 1 of 3 of s.csv: " + problem);
         } finally {
             ReflectionTestUtils.setField(subBatches, "channel", channel);
         }
@@ -140,6 +143,24 @@ class SubBatchesTest extends BulkRecording {
 
         assertThat(firstIds).doesNotHaveDuplicates().hasSize(3).element(1).isEqualTo("s-2");
         assertThat(idsSent()).isEqualTo(firstIds);
+    }
+
+    @Test
+    void theSecondRowWithAnIdIsNotSent() {
+        bucket.put("s.csv", THREE_ROWS.replace("r-1", "r-0"));
+        channelAnswers(200, 200, 200);
+
+        assertListed(completed("initSubBatch", JOB), false);
+        assertThat(idsSent()).containsExactly("r-0", "r-2");
+    }
+
+    @Test
+    void aHandedOverRowWithoutARequestIdIsNotSent() {
+        bucket.put("s.csv", THREE_ROWS.replace("r-1", ""));
+        channelAnswers(200, 200, 200);
+
+        assertListed(completed("initSubBatch", after(JOB, Map.of("programBatchId", "p-1"))), false);
+        assertThat(idsSent()).containsExactly("r-0", "r-2");
     }
 
     @Test

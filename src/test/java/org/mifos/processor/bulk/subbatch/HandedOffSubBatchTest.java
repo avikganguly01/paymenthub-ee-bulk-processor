@@ -92,6 +92,7 @@ class HandedOffSubBatchTest {
 
     private Map<String, String> headersSent(Map<String, Object> more) {
         Transaction row = new Transaction();
+        row.setRequestId("r-1");
         row.setPaymentMode("MOJALOOP");
         row.setAmount("7");
         row.setPayeeDfspId("bluebank");
