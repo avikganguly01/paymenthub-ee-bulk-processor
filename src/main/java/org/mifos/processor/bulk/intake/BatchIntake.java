@@ -76,7 +76,7 @@ import org.mifos.processor.bulk.properties.PollingApiProperties;
 import org.mifos.processor.bulk.properties.RowValidationProperties;
 import org.mifos.processor.bulk.properties.TenantImplementation;
 import org.mifos.processor.bulk.properties.TenantImplementationProperties;
-import org.mifos.processor.bulk.schema.CamelApiResponse;
+import org.mifos.processor.bulk.schema.ApiResponse;
 import org.mifos.processor.bulk.schema.RejectedPayee;
 import org.mifos.processor.bulk.schema.Transaction;
 import org.mifos.processor.bulk.utility.Amounts;
@@ -137,7 +137,7 @@ public class BatchIntake {
     }
 
     /** Checks the uploaded file, stores it and starts the batch's workflow. */
-    public CamelApiResponse start(Headers request) {
+    public ApiResponse start(Headers request) {
         String fileName = text(request, FILE_NAME);
         try {
             // no answer is a failure too
@@ -151,7 +151,7 @@ public class BatchIntake {
             error.put("errorInformation", "Batch not started");
             error.put("errorDescription", "The batch could not be started; nothing was queued");
             error.put("errorCode", 500);
-            return new CamelApiResponse(error.toString(), 500);
+            return new ApiResponse(error.toString(), 500);
         } finally {
             // the upload to the bucket deletes it; this is for a batch that didn't get that far
             if (fileName != null) {
@@ -160,9 +160,9 @@ public class BatchIntake {
         }
     }
 
-    CamelApiResponse checkAndStart(Headers request) throws IOException {
+    ApiResponse checkAndStart(Headers request) throws IOException {
         File file = new File(text(request, FILE_NAME));
-        CamelApiResponse checked = validateFileSyncResponse(file);
+        ApiResponse checked = validateFileSyncResponse(file);
         if (checked.getStatus() != 200) {
             return checked;
         }
@@ -192,7 +192,7 @@ public class BatchIntake {
     }
 
     /** 200 when the file as a whole can be used, else the 400 that says why not. */
-    CamelApiResponse validateFileSyncResponse(File file) throws IOException {
+    ApiResponse validateFileSyncResponse(File file) throws IOException {
         if (file.getName().isEmpty()) {
             return refusal(file, "File not uploaded",
                     "There was no fie uploaded with the request. " + "Please upload a file and try again.");
@@ -216,16 +216,16 @@ public class BatchIntake {
         if (allRejected != null) {
             return refusal(file, "No valid rows", allRejected);
         }
-        return new CamelApiResponse(null, 200);
+        return new ApiResponse(null, 200);
     }
 
-    private static CamelApiResponse refusal(File file, String information, String description) {
+    private static ApiResponse refusal(File file, String information, String description) {
         // not the description: it can quote rows
         log.error("Batch file {} refused: {}", file.getName(), information);
         JSONObject json = new JSONObject();
         json.put("Error Information: ", information);
         json.put("Error Description : ", description);
-        return new CamelApiResponse(json.toString(), 400);
+        return new ApiResponse(json.toString(), 400);
     }
 
     private boolean hasKnownColumns(File file) throws IOException {
@@ -381,7 +381,7 @@ public class BatchIntake {
     }
 
     /** Null when the workflow started, else the 500 that says it didn't. */
-    CamelApiResponse startWorkflow(Headers request, String batchId, Map<String, Object> variables) {
+    ApiResponse startWorkflow(Headers request, String batchId, Map<String, Object> variables) {
         String tenant = text(request, HEADER_PLATFORM_TENANT_ID);
         // GovStack mode, where an institution is named, has its own workflow
         String flow = StringUtils.hasText(text(request, HEADER_REGISTERING_INSTITUTE_ID)) ? "batch-transactions-govstack"
@@ -400,7 +400,7 @@ public class BatchIntake {
             error.put("errorCode", 500);
             error.put("errorDescription", "Unable to start zeebe workflow");
             error.put("developerMessage", e.getLocalizedMessage());
-            return new CamelApiResponse(error.toString(), 500);
+            return new ApiResponse(error.toString(), 500);
         }
     }
 
@@ -414,14 +414,14 @@ public class BatchIntake {
     }
 
     /** The polling path of a started batch; a batch that didn't start keeps its error (PHEE-552). */
-    CamelApiResponse pollingOutput(String batchId, CamelApiResponse notStarted) {
+    ApiResponse pollingOutput(String batchId, ApiResponse notStarted) {
         if (notStarted != null) {
             return notStarted;
         }
         JSONObject json = new JSONObject();
         json.put("PollingPath", pollingApi.path() + batchId);
         json.put("SuggestedCallbackSeconds", pollingApi.timer());
-        return new CamelApiResponse(json.toString(), 202);
+        return new ApiResponse(json.toString(), 202);
     }
 
     private static String text(Headers request, String name) {

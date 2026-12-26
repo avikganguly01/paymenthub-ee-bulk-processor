@@ -10,7 +10,7 @@ import org.json.JSONObject;
 import org.mifos.processor.bulk.api.definition.BulkTransfer;
 import org.mifos.processor.bulk.file.FileStorageService;
 import org.mifos.processor.bulk.intake.BatchIntake;
-import org.mifos.processor.bulk.schema.CamelApiResponse;
+import org.mifos.processor.bulk.schema.ApiResponse;
 import org.mifos.processor.bulk.utility.Headers;
 import org.mifos.processor.bulk.utility.Tenants;
 import org.springframework.http.HttpStatus;
@@ -53,7 +53,7 @@ public class BulkTransferController implements BulkTransfer {
         Headers headers = new Headers.HeaderBuilder().addHeader(HEADER_CLIENT_CORRELATION_ID, clientCorrelationId)
                 .addHeader(PURPOSE, purpose).addHeader(HEADER_TYPE, "csv").addHeader(HEADER_PLATFORM_TENANT_ID, tenant)
                 .addHeader(FILE_NAME, localFileName).build();
-        CamelApiResponse response = batchIntake.start(headers);
+        ApiResponse response = batchIntake.start(headers);
         return ResponseEntity.status(response.getStatus()).contentType(MediaType.APPLICATION_JSON).body(response.getBody());
     }
 

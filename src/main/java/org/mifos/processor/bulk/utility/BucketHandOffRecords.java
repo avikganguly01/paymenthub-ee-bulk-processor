@@ -15,7 +15,7 @@ import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import org.mifos.processor.bulk.file.FileTransferService;
 import org.mifos.processor.bulk.properties.ApplicationProperties;
-import org.mifos.processor.bulk.schema.CamelApiResponse;
+import org.mifos.processor.bulk.schema.ApiResponse;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
@@ -49,14 +49,14 @@ public class BucketHandOffRecords implements HandOffRecords {
     }
 
     @Override
-    public Optional<CamelApiResponse> find(String key) {
+    public Optional<ApiResponse> find(String key) {
         String name = objectName(key);
         try {
             if (!files.fileExists(name, bucket)) {
                 return Optional.empty();
             }
             JsonNode kept = objectMapper.readTree(files.downloadFile(name, bucket));
-            return Optional.of(new CamelApiResponse(kept.path("body").asText(), kept.path("status").asInt()));
+            return Optional.of(new ApiResponse(kept.path("body").asText(), kept.path("status").asInt()));
         } catch (IOException | RuntimeException e) {
             log.warn("Couldn't read the kept answer of hand-off {} ({}): {}", key, name, e.toString());
             return Optional.empty();
@@ -64,7 +64,7 @@ public class BucketHandOffRecords implements HandOffRecords {
     }
 
     @Override
-    public void save(String key, CamelApiResponse response) {
+    public void save(String key, ApiResponse response) {
         String name = objectName(key);
         try {
             Path dir = Files.createTempDirectory("handoff");

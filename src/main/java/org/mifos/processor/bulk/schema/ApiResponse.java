@@ -7,7 +7,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @AllArgsConstructor
-public class CamelApiResponse {
+public class ApiResponse {
 
     String body;
     int status;

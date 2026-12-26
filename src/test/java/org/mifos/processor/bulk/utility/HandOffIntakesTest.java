@@ -9,7 +9,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
-import org.mifos.processor.bulk.schema.CamelApiResponse;
+import org.mifos.processor.bulk.schema.ApiResponse;
 
 /** PHEE-486: a retried hand-off started a second crediting batch with the same rows. */
 class HandOffIntakesTest {
@@ -18,16 +18,16 @@ class HandOffIntakesTest {
 
     private final AtomicInteger starts = new AtomicInteger();
 
-    private CamelApiResponse startBatch() {
-        return new CamelApiResponse("{\"PollingPath\":\"/batch/Summary/batch-" + starts.incrementAndGet() + "\"}", 202);
+    private ApiResponse startBatch() {
+        return new ApiResponse("{\"PollingPath\":\"/batch/Summary/batch-" + starts.incrementAndGet() + "\"}", 202);
     }
 
     @Test
     void aRepeatedHandOffGetsTheFirstCreditingBatch() {
         String key = HandOffIntakes.keyOf("redbank", "programme-1", "corr-1");
 
-        CamelApiResponse first = intakes.once(key, this::startBatch);
-        CamelApiResponse repeat = intakes.once(key, this::startBatch);
+        ApiResponse first = intakes.once(key, this::startBatch);
+        ApiResponse repeat = intakes.once(key, this::startBatch);
 
         assertThat(starts).hasValue(1);
         assertThat(repeat.getBody()).isEqualTo(first.getBody());
@@ -57,7 +57,7 @@ class HandOffIntakesTest {
     void aRefusedOrFailedHandOffCanBeRetried() {
         String key = HandOffIntakes.keyOf("redbank", "programme-1", "corr-1");
 
-        intakes.once(key, () -> new CamelApiResponse("{}", 400));
+        intakes.once(key, () -> new ApiResponse("{}", 400));
         assertThatThrownBy(() -> intakes.once(key, () -> {
             throw new IllegalStateException("zeebe down");
         })).isInstanceOf(IllegalStateException.class);
@@ -73,13 +73,13 @@ class HandOffIntakesTest {
         CountDownLatch firstStarting = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
 
-        CompletableFuture<CamelApiResponse> first = CompletableFuture.supplyAsync(() -> intakes.once(key, () -> {
+        CompletableFuture<ApiResponse> first = CompletableFuture.supplyAsync(() -> intakes.once(key, () -> {
             firstStarting.countDown();
             await(release);
             return startBatch();
         }));
         assertThat(firstStarting.await(5, TimeUnit.SECONDS)).isTrue();
-        CompletableFuture<CamelApiResponse> repeat = CompletableFuture.supplyAsync(() -> intakes.once(key, this::startBatch));
+        CompletableFuture<ApiResponse> repeat = CompletableFuture.supplyAsync(() -> intakes.once(key, this::startBatch));
         release.countDown();
 
         assertThat(repeat.get(5, TimeUnit.SECONDS).getBody()).isEqualTo(first.get(5, TimeUnit.SECONDS).getBody());
@@ -92,7 +92,7 @@ class HandOffIntakesTest {
         String key = HandOffIntakes.keyOf("redbank", "programme-1", "corr-1");
         CountDownLatch firstStarting = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        CompletableFuture<CamelApiResponse> first = CompletableFuture.supplyAsync(() -> impatient.once(key, () -> {
+        CompletableFuture<ApiResponse> first = CompletableFuture.supplyAsync(() -> impatient.once(key, () -> {
             firstStarting.countDown();
             await(release);
             return startBatch();
@@ -116,23 +116,23 @@ class HandOffIntakesTest {
     @Test
     void aRepeatAfterARestartGetsTheKeptAnswer() {
         // PHEE-486 review: the in-memory record alone was lost on a restart, and the repeat started a second batch
-        java.util.Map<String, CamelApiResponse> bucket = new java.util.HashMap<>();
+        java.util.Map<String, ApiResponse> bucket = new java.util.HashMap<>();
         HandOffRecords kept = new HandOffRecords() {
 
             @Override
-            public java.util.Optional<CamelApiResponse> find(String key) {
+            public java.util.Optional<ApiResponse> find(String key) {
                 return java.util.Optional.ofNullable(bucket.get(key));
             }
 
             @Override
-            public void save(String key, CamelApiResponse response) {
+            public void save(String key, ApiResponse response) {
                 bucket.put(key, response);
             }
         };
         String key = HandOffIntakes.keyOf("redbank", "programme-1", "corr-1");
 
-        CamelApiResponse first = new HandOffIntakes(Duration.ofSeconds(5), kept).once(key, this::startBatch);
-        CamelApiResponse afterRestart = new HandOffIntakes(Duration.ofSeconds(5), kept).once(key, this::startBatch);
+        ApiResponse first = new HandOffIntakes(Duration.ofSeconds(5), kept).once(key, this::startBatch);
+        ApiResponse afterRestart = new HandOffIntakes(Duration.ofSeconds(5), kept).once(key, this::startBatch);
 
         assertThat(starts).hasValue(1);
         assertThat(afterRestart.getBody()).isEqualTo(first.getBody());
@@ -144,18 +144,17 @@ class HandOffIntakesTest {
         HandOffRecords kept = new HandOffRecords() {
 
             @Override
-            public java.util.Optional<CamelApiResponse> find(String key) {
+            public java.util.Optional<ApiResponse> find(String key) {
                 return java.util.Optional.empty();
             }
 
             @Override
-            public void save(String key, CamelApiResponse response) {
+            public void save(String key, ApiResponse response) {
                 saved.add(key);
             }
         };
 
-        new HandOffIntakes(Duration.ofSeconds(5), kept).once(HandOffIntakes.keyOf("redbank", "p", "c"),
-                () -> new CamelApiResponse("{}", 400));
+        new HandOffIntakes(Duration.ofSeconds(5), kept).once(HandOffIntakes.keyOf("redbank", "p", "c"), () -> new ApiResponse("{}", 400));
 
         assertThat(saved).isEmpty();
     }

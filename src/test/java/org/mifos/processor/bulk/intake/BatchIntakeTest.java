@@ -13,7 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.mifos.processor.bulk.schema.CamelApiResponse;
+import org.mifos.processor.bulk.schema.ApiResponse;
 import org.mifos.processor.bulk.utility.Headers;
 
 /**
@@ -26,9 +26,9 @@ class BatchIntakeTest {
 
     @Test
     void theStartsStatusAndBodyAreTheAnswer() throws Exception {
-        doReturn(new CamelApiResponse("{\"PollingPath\":\"/batch/Summary/b1\"}", 202)).when(intake).checkAndStart(headers);
+        doReturn(new ApiResponse("{\"PollingPath\":\"/batch/Summary/b1\"}", 202)).when(intake).checkAndStart(headers);
 
-        CamelApiResponse response = intake.start(headers);
+        ApiResponse response = intake.start(headers);
 
         assertThat(response.getStatus()).isEqualTo(202);
         assertThat(response.getBody()).contains("/batch/Summary/b1");
@@ -38,7 +38,7 @@ class BatchIntakeTest {
     void aFailureAfterTheFileChecksIs500() throws Exception {
         doThrow(new IOException("unreadable file")).when(intake).checkAndStart(headers);
 
-        CamelApiResponse response = intake.start(headers);
+        ApiResponse response = intake.start(headers);
 
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getBody()).contains("Batch not started");

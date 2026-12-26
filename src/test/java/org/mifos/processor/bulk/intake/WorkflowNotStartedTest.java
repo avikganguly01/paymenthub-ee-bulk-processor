@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.mifos.processor.bulk.properties.PollingApiProperties;
 import org.mifos.processor.bulk.properties.TenantImplementation;
 import org.mifos.processor.bulk.properties.TenantImplementationProperties;
-import org.mifos.processor.bulk.schema.CamelApiResponse;
+import org.mifos.processor.bulk.schema.ApiResponse;
 import org.mifos.processor.bulk.utility.Headers;
 import org.mifos.processor.bulk.zeebe.ZeebeProcessStarter;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -27,7 +27,7 @@ class WorkflowNotStartedTest {
 
     @Test
     void aBatchWhoseWorkflowDidntStartKeepsIts500() {
-        CamelApiResponse response = intake.pollingOutput("b1", new CamelApiResponse("{\"errorCode\":500}", 500));
+        ApiResponse response = intake.pollingOutput("b1", new ApiResponse("{\"errorCode\":500}", 500));
 
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getBody()).isEqualTo("{\"errorCode\":500}");
@@ -42,7 +42,7 @@ class WorkflowNotStartedTest {
         ReflectionTestUtils.setField(intake, "tenantFlows", tenants);
         ReflectionTestUtils.setField(intake, "zeebe", zeebe);
 
-        CamelApiResponse response = intake.pollingOutput("b1", intake.startWorkflow(greenbank, "b1", Map.of()));
+        ApiResponse response = intake.pollingOutput("b1", intake.startWorkflow(greenbank, "b1", Map.of()));
 
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getBody()).contains("Unable to start zeebe workflow");
@@ -65,7 +65,7 @@ class WorkflowNotStartedTest {
     void aStartedBatchGetsItsPollingPath() {
         ReflectionTestUtils.setField(intake, "pollingApi", new PollingApiProperties("/batch/Summary/", "120"));
 
-        CamelApiResponse response = intake.pollingOutput("b1", null);
+        ApiResponse response = intake.pollingOutput("b1", null);
 
         assertThat(response.getStatus()).isEqualTo(202);
         assertThat(response.getBody()).contains("b1");

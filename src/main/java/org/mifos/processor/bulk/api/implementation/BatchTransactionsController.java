@@ -33,8 +33,8 @@ import org.mifos.processor.bulk.file.FileStorageService;
 import org.mifos.processor.bulk.format.RestRequestConvertor;
 import org.mifos.processor.bulk.intake.BatchIntake;
 import org.mifos.processor.bulk.properties.CallbackProperties;
+import org.mifos.processor.bulk.schema.ApiResponse;
 import org.mifos.processor.bulk.schema.BatchRequestDTO;
-import org.mifos.processor.bulk.schema.CamelApiResponse;
 import org.mifos.processor.bulk.schema.Transaction;
 import org.mifos.processor.bulk.utility.CallbackUrls;
 import org.mifos.processor.bulk.utility.CsvWriter;
@@ -133,7 +133,7 @@ public class BatchTransactionsController implements BatchTransactions {
             }
 
             // a hand-off retried by the programme bank gets the crediting batch it started, not a second one (PHEE-486)
-            CamelApiResponse response = handOffIntakes.once(HandOffIntakes.keyOf(tenant, programBatchId, requestId), () -> {
+            ApiResponse response = handOffIntakes.once(HandOffIntakes.keyOf(tenant, programBatchId, requestId), () -> {
                 String localFileName = fileStorageService.save(multipartFile);
                 Headers headers = headerBuilder.addHeader(FILE_NAME, localFileName).build();
                 return batchIntake.start(headers);
@@ -150,7 +150,7 @@ public class BatchTransactionsController implements BatchTransactions {
             CsvWriter.writeToCsv(transactionList, Transaction.class, csvMapper, true, localFileName);
             Headers headers = headerBuilder.addHeader(HEADER_TYPE, "csv").addHeader(FILE_NAME, localFileName).build();
 
-            CamelApiResponse response = batchIntake.start(headers);
+            ApiResponse response = batchIntake.start(headers);
             httpServletResponse.setStatus(response.getStatus());
             return response.getBody();
         }

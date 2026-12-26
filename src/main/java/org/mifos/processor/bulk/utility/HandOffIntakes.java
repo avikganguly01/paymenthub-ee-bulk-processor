@@ -9,7 +9,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
-import org.mifos.processor.bulk.schema.CamelApiResponse;
+import org.mifos.processor.bulk.schema.ApiResponse;
 import org.springframework.stereotype.Component;
 
 /**
@@ -36,10 +36,10 @@ public class HandOffIntakes {
     /** What a repeat gets while the first is still starting after {@link #WAIT_FOR_FIRST}. */
     static final int STILL_STARTING = 409;
 
-    private final Map<String, CompletableFuture<CamelApiResponse>> started = new LinkedHashMap<>(16, 0.75f, false) {
+    private final Map<String, CompletableFuture<ApiResponse>> started = new LinkedHashMap<>(16, 0.75f, false) {
 
         @Override
-        protected boolean removeEldestEntry(Map.Entry<String, CompletableFuture<CamelApiResponse>> eldest) {
+        protected boolean removeEldestEntry(Map.Entry<String, CompletableFuture<ApiResponse>> eldest) {
             return size() > MAX_REMEMBERED;
         }
     };
@@ -75,27 +75,27 @@ public class HandOffIntakes {
      * key of null always starts. A failed start (an exception, or an answer that isn't 2xx) is forgotten, so the caller
      * can retry.
      */
-    public CamelApiResponse once(String key, Supplier<CamelApiResponse> start) {
+    public ApiResponse once(String key, Supplier<ApiResponse> start) {
         if (key == null) {
             return start.get();
         }
         while (true) {
-            CompletableFuture<CamelApiResponse> mine = new CompletableFuture<>();
-            CompletableFuture<CamelApiResponse> earlier;
+            CompletableFuture<ApiResponse> mine = new CompletableFuture<>();
+            CompletableFuture<ApiResponse> earlier;
             synchronized (started) {
                 earlier = started.putIfAbsent(key, mine);
             }
             if (earlier == null) {
                 return startAndRecord(key, mine, start);
             }
-            CamelApiResponse first;
+            ApiResponse first;
             try {
                 first = earlier.get(waitForFirst.toMillis(), TimeUnit.MILLISECONDS);
             } catch (ExecutionException e) {
                 continue; // the first failed and was forgotten: start it now
             } catch (TimeoutException e) {
                 log.warn("Hand-off {} is still starting after {}; answering {}", key, waitForFirst, STILL_STARTING);
-                return new CamelApiResponse(
+                return new ApiResponse(
                         "{\"errorInformation\":\"Hand-off still starting\",\"errorDescription\":"
                                 + "\"A hand-off with this X-CorrelationID is still being started; retry it\",\"errorCode\":409}",
                         STILL_STARTING);
@@ -111,10 +111,10 @@ public class HandOffIntakes {
         }
     }
 
-    private CamelApiResponse startAndRecord(String key, CompletableFuture<CamelApiResponse> mine, Supplier<CamelApiResponse> start) {
-        CamelApiResponse response;
+    private ApiResponse startAndRecord(String key, CompletableFuture<ApiResponse> mine, Supplier<ApiResponse> start) {
+        ApiResponse response;
         try {
-            java.util.Optional<CamelApiResponse> kept = records.find(key);
+            java.util.Optional<ApiResponse> kept = records.find(key);
             if (kept.isPresent() && accepted(kept.get())) {
                 log.info("Repeated hand-off {}; answering with the crediting batch it started (kept)", key);
                 mine.complete(kept.get());
@@ -135,13 +135,13 @@ public class HandOffIntakes {
         return response;
     }
 
-    private void forget(String key, CompletableFuture<CamelApiResponse> mine) {
+    private void forget(String key, CompletableFuture<ApiResponse> mine) {
         synchronized (started) {
             started.remove(key, mine);
         }
     }
 
-    static boolean accepted(CamelApiResponse response) {
+    static boolean accepted(ApiResponse response) {
         return response != null && response.getStatus() >= 200 && response.getStatus() < 300;
     }
 

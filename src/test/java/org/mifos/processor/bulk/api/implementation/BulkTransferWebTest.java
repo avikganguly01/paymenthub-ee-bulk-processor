@@ -14,7 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mifos.processor.bulk.file.FileStorageService;
 import org.mifos.processor.bulk.intake.BatchIntake;
-import org.mifos.processor.bulk.schema.CamelApiResponse;
+import org.mifos.processor.bulk.schema.ApiResponse;
 import org.mifos.processor.bulk.utility.Headers;
 import org.mifos.processor.bulk.utility.Tenants;
 import org.mifos.processor.exceptionmapper.GlobalExceptionMapper;
@@ -46,7 +46,7 @@ class BulkTransferWebTest {
 
     @Test
     void thePathsRequestIdAndTheDataPartReachTheIntake() throws Exception {
-        when(intake.start(any())).thenReturn(new CamelApiResponse("{}", 202));
+        when(intake.start(any())).thenReturn(new ApiResponse("{}", 202));
 
         mvc.perform(multipart("/bulk/transfer/r1/batch.csv").file(CSV).header("Platform-TenantId", "greenbank"))
                 .andExpect(status().isAccepted());

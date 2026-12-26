@@ -12,7 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mifos.processor.bulk.file.FileStorageService;
 import org.mifos.processor.bulk.intake.BatchIntake;
-import org.mifos.processor.bulk.schema.CamelApiResponse;
+import org.mifos.processor.bulk.schema.ApiResponse;
 import org.mifos.processor.bulk.utility.Headers;
 import org.mifos.processor.bulk.utility.Tenants;
 import org.mockito.ArgumentCaptor;
@@ -63,7 +63,7 @@ class BulkTransferControllerTest {
 
     @Test
     void theSavedFileGoesToTheBatchIntakeAsCsvUnderThePathsRequestId() {
-        when(intake.start(any())).thenReturn(new CamelApiResponse("{\"PollingPath\":\"/batch/Summary/b1\"}", 202));
+        when(intake.start(any())).thenReturn(new ApiResponse("{\"PollingPath\":\"/batch/Summary/b1\"}", 202));
 
         ResponseEntity<String> response = controller.bulkTransfer("r1", "ignored.csv", null, CSV, "salaries", "greenbank");
 
@@ -76,7 +76,7 @@ class BulkTransferControllerTest {
 
     @Test
     void anXCorrelationIdHeaderTakesThePathsPlace() {
-        when(intake.start(any())).thenReturn(new CamelApiResponse("{}", 202));
+        when(intake.start(any())).thenReturn(new ApiResponse("{}", 202));
 
         controller.bulkTransfer("r1", "batch.csv", "corr-9", CSV, "p", "greenbank");
 
@@ -85,7 +85,7 @@ class BulkTransferControllerTest {
 
     @Test
     void aFileTheChecksRefuseGetsTheirStatusNot202() {
-        when(intake.start(any())).thenReturn(new CamelApiResponse("{\"errorInformation\":\"No valid rows\"}", 400));
+        when(intake.start(any())).thenReturn(new ApiResponse("{\"errorInformation\":\"No valid rows\"}", 400));
 
         ResponseEntity<String> response = controller.bulkTransfer("r1", "batch.csv", null, CSV, "p", "greenbank");
 
