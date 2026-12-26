@@ -68,8 +68,8 @@ sub-batch may have been paid. Check them before you pay them again.**
   of the row.
 - Of the rows with the same `request_id` in one sub-batch, only the first is sent, and the sub-batch is listed as
   failed. Spaces around an ID don't make it another one.
-- A row whose `request_id` has a character outside Latin-1, such as `१`, isn't sent, and the sub-batch is listed as
-  failed. An HTTP header can't carry such a character, so channel couldn't tell two such IDs apart.
+- A row whose `request_id` has a control character or one outside Latin-1, such as `१`, isn't sent, and the sub-batch is
+  listed as failed. An HTTP header can't carry such a character, so two IDs could reach channel as the same one.
 - Rows with the same `request_id` in different sub-batches or batches aren't noticed: channel may take the later one for
   a repeat and not pay it, and its sub-batch still counts as sent.
 - A row without a `request_id` gets the ID `<sub-batch file name without .csv>-<position>`. This happens only with
