@@ -6,8 +6,6 @@ import io.cucumber.java.en.And;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
-import java.util.function.Function;
-import org.apache.camel.Exchange;
 import org.mifos.processor.bulk.config.PaymentModeMapping;
 import org.mifos.processor.bulk.config.PaymentModeType;
 import org.mifos.processor.bulk.utility.Utils;
@@ -74,8 +72,7 @@ public class ConfigurationTestStepDef extends BaseStepDef {
 
     @And("I should be able fetch the payload setter for mode {string}")
     public void fetchPayloadSetterForMode(String mode) {
-        Function<Exchange, String> payloadSetter = externalApiPayloadConfig.getApiPayloadSetter(mode);
-        assertThat(payloadSetter).isNotNull();
+        assertThat(externalApiPayloadConfig.getApiPayloadSetter(mode)).isNotNull();
     }
 
 }

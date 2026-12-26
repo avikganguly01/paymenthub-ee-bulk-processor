@@ -1,12 +1,9 @@
-package org.mifos.processor.bulk.camel.processor;
-
-import static org.mifos.processor.bulk.camel.config.CamelProperties.TRANSACTION_LIST_ELEMENT;
+package org.mifos.processor.bulk.subbatch;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.util.function.Function;
-import lombok.extern.slf4j.Slf4j;
-import org.apache.camel.Exchange;
+import java.io.UncheckedIOException;
+import java.util.function.BiFunction;
 import org.mifos.connector.common.gsma.dto.GSMATransaction;
 import org.mifos.processor.bulk.schema.Transaction;
 import org.mifos.processor.bulk.utility.Utils;
@@ -14,21 +11,18 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
-@Slf4j
-public class GsmaApiPayload implements Function<Exchange, String> {
+public class GsmaApiPayload implements BiFunction<Transaction, Boolean, String> {
 
     @Autowired
     ObjectMapper objectMapper;
 
     @Override
-    public String apply(Exchange exchange) {
-
-        Transaction transaction = exchange.getProperty(TRANSACTION_LIST_ELEMENT, Transaction.class);
+    public String apply(Transaction transaction, Boolean handedOff) {
         GSMATransaction gsmaTransaction = Utils.convertTxnToGSMA(transaction);
         try {
             return objectMapper.writeValueAsString(gsmaTransaction);
         } catch (JsonProcessingException e) {
-            throw new DTOJsonConversionException(GSMATransaction.class, "Unable to convert GSMATransaction to Json", e);
+            throw new UncheckedIOException(e);
         }
     }
 }

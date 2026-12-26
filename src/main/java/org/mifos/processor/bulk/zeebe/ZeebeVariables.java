@@ -29,7 +29,6 @@ public final class ZeebeVariables {
     public static final String ORDERING_FAILED = "orderingFailed";
     public static final String SPLITTING_FAILED = "splittingFailed";
     public static final String FORMATTING_FAILED = "formattingFailed";
-    public static final String INIT_SUB_BATCH_FAILED = "initSubBatchFailed";
     public static final String MERGE_FAILED = "mergeFailed";
 
     public static final String FILE_NAME = "filename";

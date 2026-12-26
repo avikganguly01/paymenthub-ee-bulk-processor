@@ -1,8 +1,6 @@
 package org.mifos.processor.cucumber.stepdef;
 
 import static com.google.common.truth.Truth.assertThat;
-import static org.mifos.processor.bulk.camel.config.CamelProperties.TRANSACTION_LIST_ELEMENT;
-import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PAYMENT_MODE;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import io.cucumber.java.en.And;
@@ -13,6 +11,8 @@ import java.util.UUID;
 import org.mifos.connector.common.channel.dto.TransactionChannelRequestDTO;
 import org.mifos.connector.common.gsma.dto.GSMATransaction;
 import org.mifos.processor.bulk.schema.Transaction;
+import org.mifos.processor.bulk.subbatch.SubBatches;
+import org.springframework.beans.factory.annotation.Autowired;
 
 public class InitRouteStepDef extends BaseStepDef {
 
@@ -21,59 +21,50 @@ public class InitRouteStepDef extends BaseStepDef {
     private static final String PAYER = "1234567890";
     private static final String PAYEE = "0987654321";
 
-    @Given("I can load camel context")
-    public void loadCamelContext() {
-        context.start();
-        assertThat(template).isNotNull();
-        assertThat(context).isNotNull();
+    @Autowired
+    private SubBatches subBatches;
+
+    /** What the last step called gave back. */
+    private Object result;
+
+    @Given("the service is loaded")
+    public void theServiceIsLoaded() {
+        assertThat(subBatches).isNotNull();
     }
 
     @When("I call the payment-mode-validation route with {string} payment mode")
-    public void callPaymentModeValidationRoute(String paymentMode) {
-        exchange = template.send("direct:validate-payment-mode", exchange -> {
-            exchange.setProperty(PAYMENT_MODE, paymentMode);
-        });
+    public void callPaymentModeValidationRoute(String mode) {
+        result = subBatches.requestMode(mode, false) != null;
     }
 
     @Then("I should get a non null exchange variable")
     public void exchangeVariableNullCheck() {
-        assertThat(exchange).isNotNull();
+        assertThat(result).isNotNull();
     }
 
     @And("{string} exchange variable should be {string}")
     public void exchangeVariableBooleanCheck(String variableKey, String variableValue) {
-        if (variableValue.equalsIgnoreCase("true")) {
-            assertThat(exchange.getProperty(variableKey, Boolean.class)).isTrue();
-        } else {
-            assertThat(exchange.getProperty(variableKey, Boolean.class)).isFalse();
-        }
+        assertThat(result.toString()).isEqualTo(variableValue);
     }
 
     @When("I call the runtime-payload route with {string} payment mode")
-    public void callRuntimePayloadTestRoute(String paymentMode) {
-        exchange = template.send("direct:dynamic-payload-setter", exchange -> {
-            exchange.setProperty(PAYMENT_MODE, paymentMode);
-
-            Transaction transaction = new Transaction();
-            transaction.setId(0);
-            transaction.setRequestId(UUID.randomUUID().toString());
-            transaction.setPaymentMode(paymentMode);
-            transaction.setAmount(AMOUNT);
-            transaction.setPayerIdentifierType("MSISDN");
-            transaction.setPayeeIdentifierType("MSISDN");
-            transaction.setPayerIdentifier(PAYER);
-            transaction.setPayeeIdentifier(PAYEE);
-            transaction.setCurrency(CURRENCY);
-            exchange.setProperty(TRANSACTION_LIST_ELEMENT, transaction);
-
-        });
-
+    public void callRuntimePayloadTestRoute(String mode) {
+        Transaction transaction = new Transaction();
+        transaction.setId(0);
+        transaction.setRequestId(UUID.randomUUID().toString());
+        transaction.setPaymentMode(mode);
+        transaction.setAmount(AMOUNT);
+        transaction.setPayerIdentifierType("MSISDN");
+        transaction.setPayeeIdentifierType("MSISDN");
+        transaction.setPayerIdentifier(PAYER);
+        transaction.setPayeeIdentifier(PAYEE);
+        transaction.setCurrency(CURRENCY);
+        result = externalApiPayloadConfig.getApiPayloadSetter(mode).apply(transaction, false);
     }
 
     @And("The body should be of GSMA parcelable")
     public void gsmaBodyDeserializeCheck() {
-        String body = exchange.getIn().getBody(String.class);
-        assertThat(body).isNotNull();
+        String body = (String) result;
 
         GSMATransaction gsmaTransaction;
         try {
@@ -89,8 +80,7 @@ public class InitRouteStepDef extends BaseStepDef {
 
     @And("The body should be of MOJALOOP parcelable")
     public void mojaloopBodyDeserializeCheck() {
-        String body = exchange.getIn().getBody(String.class);
-        assertThat(body).isNotNull();
+        String body = (String) result;
 
         TransactionChannelRequestDTO payload;
         try {

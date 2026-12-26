@@ -5,10 +5,6 @@ import com.fasterxml.jackson.dataformat.csv.CsvMapper;
 import io.camunda.zeebe.client.ZeebeClient;
 import io.camunda.zeebe.client.api.worker.JobHandler;
 import jakarta.annotation.PostConstruct;
-import org.apache.camel.CamelContext;
-import org.apache.camel.Exchange;
-import org.apache.camel.ProducerTemplate;
-import org.mifos.processor.bulk.camel.routes.RouteId;
 import org.mifos.processor.bulk.properties.ZeebeProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,12 +26,6 @@ public abstract class BaseWorker {
     private int workerMaxJobs;
 
     @Autowired
-    protected CamelContext camelContext;
-
-    @Autowired
-    private ProducerTemplate producerTemplate;
-
-    @Autowired
     protected WorkerConfig workerConfig;
 
     protected Logger logger = LoggerFactory.getLogger(this.getClass());
@@ -53,29 +43,14 @@ public abstract class BaseWorker {
                 .timeout(timeout).open();
     }
 
-    public void sendToCamelRoute(RouteId routeId, Exchange exchange) {
-        producerTemplate.send(routeId.getValue(), exchange);
-    }
-
-    /**
-     * {@code producerTemplate.send} does not throw: a failing route leaves its exception on the exchange. Returns true
-     * (and logs the exception) if the route failed that way, or if it set {@code failedProperty} to true.
-     */
-    protected boolean routeFailed(Exchange exchange, String failedProperty) {
-        Exception exception = exchange.getException();
-        if (exception != null) {
-            logger.error("Route for exchange {} failed: {}", exchange.getExchangeId(), exception.getMessage(), exception);
-            return true;
-        }
-        return failedProperty != null && Boolean.TRUE.equals(exchange.getProperty(failedProperty, Boolean.class));
-    }
-
     /**
      * From {@link ZeebeProperties} (PHEE-547: these were {@code @Value} fields). Named after the class, so a subclass's
      * can't override it.
      */
     @Autowired
     void useZeebePropertiesForBaseWorker(ZeebeProperties zeebe) {
-        this.workerMaxJobs = zeebe.client().evenlyAllocatedMaxJobs();
+        Integer maxJobs = zeebe.client().evenlyAllocatedMaxJobs();
+        // a job's time starts when it is fetched, so no more jobs are fetched than there are threads
+        this.workerMaxJobs = maxJobs != null ? maxJobs : Math.max(zeebe.client().maxExecutionThreads() / Worker.values().length, 1);
     }
 }

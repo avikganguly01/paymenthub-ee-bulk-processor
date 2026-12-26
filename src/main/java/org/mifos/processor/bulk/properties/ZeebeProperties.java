@@ -18,6 +18,6 @@ public record ZeebeProperties(@NotNull @Valid Broker broker, @NotNull @Valid Cli
     }
 
     public record Client(@DefaultValue("50") int maxExecutionThreads, @DefaultValue("10") int pollInterval,
-            @DefaultValue("1000") int evenlyAllocatedMaxJobs) {
+            Integer evenlyAllocatedMaxJobs) {
     }
 }

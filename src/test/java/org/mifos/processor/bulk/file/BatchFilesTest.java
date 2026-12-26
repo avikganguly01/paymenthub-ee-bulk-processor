@@ -2,6 +2,7 @@ package org.mifos.processor.bulk.file;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 import com.fasterxml.jackson.dataformat.csv.CsvMapper;
 import java.io.File;
@@ -45,6 +46,14 @@ class BatchFilesTest {
     void aMissingFileIsNamed() {
         assertThatThrownBy(() -> files.rows("gone.csv")).isInstanceOf(TryAgainException.class)
                 .hasMessageStartingWith("Could not read gone.csv");
+    }
+
+    /** The Azure client answers null when a download fails. */
+    @Test
+    void aFailedDownloadNamesTheFile() {
+        BatchFiles nothing = new BatchFiles(mock(FileTransferService.class), new CsvMapper(), new ApplicationProperties("paymenthub-ee"));
+
+        assertThatThrownBy(() -> nothing.rows("batch-42.csv")).isInstanceOf(TryAgainException.class).hasMessageContaining("batch-42.csv");
     }
 
     @Test

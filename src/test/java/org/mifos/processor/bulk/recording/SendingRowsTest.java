@@ -9,7 +9,6 @@ import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.verify;
 
 import com.github.tomakehurst.wiremock.client.MappingBuilder;
-import com.github.tomakehurst.wiremock.http.Fault;
 import io.grpc.Status;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -114,47 +113,6 @@ class SendingRowsTest extends BulkRecording {
 
         assertListed(completed, paid);
         assertThat(rowsSent()).containsExactly("r-0", "r-1", "r-2");
-    }
-
-    /** With another answer than 200 or a refusal, nobody knows whether channel took the row. */
-    @ParameterizedTest
-    @ValueSource(ints = { 202, 302, 409, 500 })
-    void today_anUnclearAnswerFailsTheSubBatchAtOnce(int status) {
-        bucket.put("s.csv", THREE_ROWS);
-        answerSecondRow(status);
-
-        assertListed(completed("initSubBatch", JOB), false);
-        assertThat(rowsSent()).containsExactly("r-0", "r-1", "r-2");
-    }
-
-    @Test
-    void today_theRowsAfterALostAnswerAreNotSent() {
-        bucket.put("s.csv", THREE_ROWS);
-        answer("POST", "/ch/channel/gsma/transfer", 200, "{}");
-        OTHERS.stubFor(secondRow().willReturn(aResponse().withFault(Fault.EMPTY_RESPONSE)));
-
-        assertListed(completed("initSubBatch", JOB), false);
-        assertThat(rowsSent()).containsExactly("r-0", "r-1");
-    }
-
-    @Test
-    void today_aHeaderOfChannelsAnswerIsSentWithTheNextRow() {
-        bucket.put("s.csv", THREE_ROWS);
-        OTHERS.stubFor(post(urlPathMatching("/ch/channel/gsma/transfer")).willReturn(aResponse().withHeader("X-Foo", "bar")));
-
-        completed("initSubBatch", JOB);
-
-        assertThat(sent()).extracting(request -> request.contains("x-foo: bar\n")).containsExactly(false, true, true);
-    }
-
-    @Test
-    void today_aRowWithoutARequestIdHasAnEmptyId() {
-        bucket.put("s.csv", HEADER + row(1, "MOJALOOP", "", "").replace("r-1", ""));
-        answer("POST", "/ch/channel/transfer", 200, "{}");
-
-        completed("initSubBatch", JOB);
-
-        assertThat(sent().get(0)).contains("x-correlationid: \n");
     }
 
     @Test

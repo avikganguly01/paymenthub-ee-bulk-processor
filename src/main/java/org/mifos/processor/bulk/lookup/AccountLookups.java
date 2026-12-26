@@ -45,7 +45,6 @@ import org.mifos.connector.common.mojaloop.dto.Party;
 import org.mifos.connector.common.mojaloop.dto.PartyIdInfo;
 import org.mifos.connector.common.mojaloop.type.IdentifierType;
 import org.mifos.connector.common.worker.TryAgainException;
-import org.mifos.processor.bulk.camel.routes.InitSubBatchRoute;
 import org.mifos.processor.bulk.file.BatchFiles;
 import org.mifos.processor.bulk.properties.IdentityAccountMapperProperties;
 import org.mifos.processor.bulk.schema.BatchAccountLookupResponseDTO;
@@ -53,6 +52,7 @@ import org.mifos.processor.bulk.schema.BeneficiaryDTO;
 import org.mifos.processor.bulk.schema.RejectedPayee;
 import org.mifos.processor.bulk.schema.Transaction;
 import org.mifos.processor.bulk.schema.TransactionResult;
+import org.mifos.processor.bulk.subbatch.HandOver;
 import org.mifos.processor.bulk.utility.Amounts;
 import org.mifos.processor.bulk.utility.Utils;
 import org.slf4j.Logger;
@@ -208,8 +208,8 @@ public class AccountLookups {
         result.put(PARTY_LOOKUP_SUCCESSFUL_TRANSACTION_AMOUNT, Amounts.sum(approved).toPlainString());
         result.put(PARTY_LOOKUP_SUCCESSFUL_TRANSACTION_COUNT, approved.size());
         // with the rows the intake checks left out, if any (PHEE-490)
-        result.put(REJECTED_PAYEES, InitSubBatchRoute.withRejected(variables.get(REJECTED_PAYEES),
-                unknown.stream().map(RejectedPayee::notRegistered).toList(), json));
+        result.put(REJECTED_PAYEES,
+                HandOver.withRejected(variables.get(REJECTED_PAYEES), unknown.stream().map(RejectedPayee::notRegistered).toList(), json));
         return result;
     }
 

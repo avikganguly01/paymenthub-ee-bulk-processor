@@ -12,6 +12,8 @@ import org.junit.jupiter.api.Test;
 import org.mifos.processor.bulk.config.Program;
 import org.mifos.processor.bulk.schema.RejectedPayee;
 import org.mifos.processor.bulk.schema.Transaction;
+import org.mifos.processor.bulk.subbatch.HandOver;
+import org.springframework.web.client.RestClient;
 
 /** PHEE-486 (design changes 6 and 13): payee accounts and programme funds are checked before a CLOSEDLOOP hand-off. */
 class HandOffChecksTest {
@@ -143,9 +145,8 @@ class HandOffChecksTest {
 
         assertThat(mapper.writeValueAsString(rejected)).doesNotContain("subBatchId");
         assertThat(mapper.writeValueAsString(rejected.inSubBatch("sub-1"))).contains("\"subBatchId\":\"sub-1\"");
-        assertThat(org.mifos.processor.bulk.camel.routes.InitSubBatchRoute
-                .withRejected(List.of(Map.of("instructionID", "r0", "reasonCode", "AC03")), List.of(rejected.inSubBatch("sub-1")), mapper))
-                .extracting(RejectedPayee::instructionID, RejectedPayee::subBatchId)
+        assertThat(HandOver.withRejected(List.of(Map.of("instructionID", "r0", "reasonCode", "AC03")),
+                List.of(rejected.inSubBatch("sub-1")), mapper)).extracting(RejectedPayee::instructionID, RejectedPayee::subBatchId)
                 .containsExactly(org.assertj.core.groups.Tuple.tuple("r0", null), org.assertj.core.groups.Tuple.tuple("r1", "sub-1"));
     }
 
@@ -211,13 +212,12 @@ class HandOffChecksTest {
 
     @Test
     void aCheckedSubBatchIsHandedOffInAFileOfItsOwn_andTheHandOffDoesntCarryTheBatchsRejections() {
-        assertThat(org.mifos.processor.bulk.camel.routes.InitSubBatchRoute.checkedFileName("abc_sub-batch-redbank.csv"))
-                .isEqualTo("checked_abc_sub-batch-redbank.csv").matches(".*_sub-batch-redbank\\.csv");
+        assertThat(HandOver.checkedFileName("abc_sub-batch-redbank.csv")).isEqualTo("checked_abc_sub-batch-redbank.csv")
+                .matches(".*_sub-batch-redbank\\.csv");
         Map<String, Object> batch = new HashMap<>(
                 Map.of("filename", "abc_sub-batch-redbank.csv", "rejectedPayees", List.of(), "batchId", "B1"));
 
-        Map<String, Object> handOff = org.mifos.processor.bulk.camel.routes.InitSubBatchRoute.handOffVariables(batch,
-                "checked_abc_sub-batch-redbank.csv");
+        Map<String, Object> handOff = HandOver.handOffVariables(batch, "checked_abc_sub-batch-redbank.csv");
 
         assertThat(handOff).containsEntry("filename", "checked_abc_sub-batch-redbank.csv").containsEntry("batchId", "B1")
                 .doesNotContainKey("rejectedPayees");
@@ -229,13 +229,13 @@ class HandOffChecksTest {
         com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
         RejectedPayee again = new RejectedPayee("r1", "p1", "RJCT", "AM04", "short", "10", "USD");
 
-        assertThat(org.mifos.processor.bulk.camel.routes.InitSubBatchRoute
-                .withRejected(List.of(Map.of("instructionID", "r1", "reasonCode", "AM04")), List.of(again), mapper)).containsExactly(again);
+        assertThat(HandOver.withRejected(List.of(Map.of("instructionID", "r1", "reasonCode", "AM04")), List.of(again), mapper))
+                .containsExactly(again);
     }
 
     @Test
     void onlyTheAccountServicesOwnNoAccountAnswerIsAMissingAccount() {
-        AmsBankAccounts ams = new AmsBankAccounts(new org.springframework.boot.web.client.RestTemplateBuilder(), new ClosedLoopBanks(),
+        AmsBankAccounts ams = new AmsBankAccounts(RestClient.create(), new ClosedLoopBanks(),
                 new com.fasterxml.jackson.databind.ObjectMapper());
 
         assertThat(ams.isNoAccountAnswer("{\"errorDescription\":\"No account for MSISDN 0999\",\"errorCode\":404}")).isTrue();

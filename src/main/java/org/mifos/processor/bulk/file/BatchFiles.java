@@ -11,6 +11,7 @@ import java.io.StringReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 import org.mifos.connector.common.worker.TryAgainException;
 import org.mifos.processor.bulk.properties.ApplicationProperties;
 import org.mifos.processor.bulk.schema.Transaction;
@@ -87,7 +88,7 @@ public class BatchFiles {
 
     private byte[] content(String name) {
         try {
-            return storage.downloadFile(name, bucket);
+            return Objects.requireNonNull(storage.downloadFile(name, bucket)); // null: the Azure download failed
         } catch (RuntimeException e) {
             throw failed("read", name, e);
         }

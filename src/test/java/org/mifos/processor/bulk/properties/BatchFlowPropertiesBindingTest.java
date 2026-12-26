@@ -125,7 +125,7 @@ class BatchFlowPropertiesBindingTest {
         assertThat(polling.path()).isEqualTo("/batch/Summary/");
         assertThat(polling.timer()).isEqualTo("120");
         assertThat(zeebe.broker().contactpoint()).isEqualTo("paymenthub-infra-zeebe-gateway:26500");
-        assertThat(zeebe.client().evenlyAllocatedMaxJobs()).isEqualTo(1000);
+        assertThat(zeebe.client().evenlyAllocatedMaxJobs()).isNull();
     }
 
     @Test

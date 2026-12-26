@@ -6,12 +6,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Predicate;
-import org.mifos.processor.bulk.camel.routes.InitSubBatchRoute;
 import org.mifos.processor.bulk.closedloop.BankAccounts;
 import org.mifos.processor.bulk.closedloop.HandOffChecks;
 import org.mifos.processor.bulk.config.Program;
 import org.mifos.processor.bulk.schema.RejectedPayee;
 import org.mifos.processor.bulk.schema.Transaction;
+import org.mifos.processor.bulk.subbatch.HandOver;
 import org.mifos.processor.bulk.utility.RowValidation;
 import org.mifos.processor.bulk.utility.Tenants;
 
@@ -70,10 +70,10 @@ public final class PrepaymentValidation {
                 }
                 row.setPayeeDfspId(entry.bank());
             }
-            if (setup.bankChecks() && InitSubBatchRoute.isOnUsOnly(row.getPaymentMode())) {
+            if (setup.bankChecks() && HandOver.isOnUsOnly(row.getPaymentMode())) {
                 // the bank the CLOSEDLOOP hand-off would go to: the payee's bank for a GovStack batch, else the mode's
                 // configured bank, else this one
-                String bank = InitSubBatchRoute.handOffTenant(govStack ? row.getPayeeDfspId() : null,
+                String bank = HandOver.handOffTenant(govStack ? row.getPayeeDfspId() : null,
                         setup.debulkingDfspidOfMode().apply(row.getPaymentMode()), setup.tenant(), setup.tenants());
                 closedLoopByBank.computeIfAbsent(bank, b -> new ArrayList<>()).add(row);
             } else {

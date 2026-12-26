@@ -1,13 +1,10 @@
-package org.mifos.processor.bulk.camel.processor;
-
-import static org.mifos.processor.bulk.camel.config.CamelProperties.HANDED_OFF;
-import static org.mifos.processor.bulk.camel.config.CamelProperties.TRANSACTION_LIST_ELEMENT;
+package org.mifos.processor.bulk.subbatch;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.UncheckedIOException;
 import java.util.List;
-import java.util.function.Function;
-import org.apache.camel.Exchange;
+import java.util.function.BiFunction;
 import org.mifos.connector.common.channel.dto.TransactionChannelRequestDTO;
 import org.mifos.connector.common.mojaloop.dto.Extension;
 import org.mifos.connector.common.mojaloop.dto.ExtensionList;
@@ -17,7 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
-public class MojaloopApiPayload implements Function<Exchange, String> {
+public class MojaloopApiPayload implements BiFunction<Transaction, Boolean, String> {
 
     /**
      * The extension that names a handed-off row's own payment mode (PHEE-486). connector-ams-mifosx's on-us worker
@@ -29,10 +26,9 @@ public class MojaloopApiPayload implements Function<Exchange, String> {
     ObjectMapper objectMapper;
 
     @Override
-    public String apply(Exchange exchange) {
-        Transaction transaction = exchange.getProperty(TRANSACTION_LIST_ELEMENT, Transaction.class);
+    public String apply(Transaction transaction, Boolean handedOff) {
         TransactionChannelRequestDTO inboundTransferPayload = Utils.convertTxnToInboundTransferPayload(transaction);
-        if (Boolean.TRUE.equals(exchange.getProperty(HANDED_OFF, Boolean.class)) && transaction.getPaymentMode() != null) {
+        if (handedOff && transaction.getPaymentMode() != null) {
             ExtensionList extensions = new ExtensionList();
             extensions.setExtension(List.of(new Extension(PAYMENT_MODE_EXTENSION, transaction.getPaymentMode())));
             inboundTransferPayload.setExtensionList(extensions);
@@ -40,7 +36,7 @@ public class MojaloopApiPayload implements Function<Exchange, String> {
         try {
             return objectMapper.writeValueAsString(inboundTransferPayload);
         } catch (JsonProcessingException e) {
-            throw new DTOJsonConversionException(MojaloopApiPayload.class, "Unable to convert MojaloopPayload to JSON", e);
+            throw new UncheckedIOException(e);
         }
     }
 }

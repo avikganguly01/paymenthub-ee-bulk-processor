@@ -3,18 +3,13 @@ package org.mifos.processor.bulk.closedloop;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
-import java.time.Duration;
+import java.net.URI;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.web.client.RestTemplateBuilder;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpStatusCodeException;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
 /**
@@ -25,14 +20,14 @@ import org.springframework.web.util.UriComponentsBuilder;
 @Component
 public class AmsBankAccounts implements BankAccounts {
 
-    private final RestTemplate restTemplate;
+    private final RestClient http;
 
     private final ClosedLoopBanks banks;
 
     private final ObjectMapper objectMapper;
 
-    public AmsBankAccounts(RestTemplateBuilder builder, ClosedLoopBanks banks, ObjectMapper objectMapper) {
-        this.restTemplate = builder.setConnectTimeout(Duration.ofSeconds(5)).setReadTimeout(Duration.ofSeconds(20)).build();
+    public AmsBankAccounts(RestClient http, ClosedLoopBanks banks, ObjectMapper objectMapper) {
+        this.http = http;
         this.banks = banks;
         this.objectMapper = objectMapper;
     }
@@ -83,11 +78,9 @@ public class AmsBankAccounts implements BankAccounts {
     }
 
     private JsonNode get(String bank, String identifierType, String identifier, String what) throws java.io.IOException {
-        String url = UriComponentsBuilder.fromHttpUrl(banks.amsUrlOf(bank)).path("/ams/accounts/{type}/{id}/" + what)
-                .buildAndExpand(identifierType, identifier).toUriString();
-        HttpHeaders headers = new HttpHeaders();
-        headers.set("Platform-TenantId", banks.tenantOf(bank));
-        ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, new HttpEntity<>(headers), String.class);
-        return objectMapper.readTree(response.getBody() == null ? "{}" : response.getBody());
+        URI url = UriComponentsBuilder.fromHttpUrl(banks.amsUrlOf(bank)).path("/ams/accounts/{type}/{id}/" + what)
+                .buildAndExpand(identifierType, identifier).encode().toUri();
+        String body = http.get().uri(url).header("Platform-TenantId", banks.tenantOf(bank)).retrieve().body(String.class);
+        return objectMapper.readTree(body == null ? "{}" : body);
     }
 }
