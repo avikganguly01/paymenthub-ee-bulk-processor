@@ -13,9 +13,8 @@ import java.util.stream.Collectors;
  * Checks a caller's {@code X-CallbackURL} before bulk-processor sends anything to it.
  *
  * <p>
- * The URL used to go straight into a Camel {@code toD(...)} endpoint, so it could name any Camel component, such as
- * {@code direct:<route>} or {@code smtp:}, as well as any internal host (PHEE-515). Only an absolute {@code http} or
- * {@code https} URL with a host is accepted now, and, if {@code callback.allowed-hosts} lists any, only to those hosts.
+ * Only an absolute {@code http} or {@code https} URL with a host is accepted, and, if {@code callback.allowed-hosts}
+ * lists any, only to those hosts (PHEE-515).
  * </p>
  */
 public final class CallbackUrls {

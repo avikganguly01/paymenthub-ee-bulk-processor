@@ -177,4 +177,29 @@ public final class ZeebeVariables {
     public static final String BATCH_FIGURES = "batchFigures";
     public static final String PAYEE_DFSP_ID = "payeeDfspId";
 
+    public static final String BATCH_ID_HEADER = "X-BatchID";
+    public static final String CACHED_TRANSACTION_ID = "cachedTransactionId";
+    public static final String PAYEE_PARTY_ID = "payeePartyId";
+    public static final String CALLBACK_RESPONSE_CODE = "responseCode";
+    public static final String SUB_BATCH_CREATED = "subBatchCreated";
+    public static final String SUB_BATCH_DETAILS = "subBatchDetails";
+    public static final String REGISTERING_INSTITUTE_ID = "registeringInstituteId";
+    public static final String PROGRAM_ID = "programId";
+    public static final String HEADER_PAYEE_DFSP_ID = "X-PayeeDFSP-ID";
+    public static final String HEADER_REGISTERING_INSTITUTE_ID = "X-Registering-Institution-ID";
+    public static final String HEADER_PROGRAM_ID = "X-Program-ID";
+
+    /**
+     * Sent by connector-bulk when it hands a crediting batch to the payee bank's tenant: the programme batch it was
+     * split from (PHEE-486). Such a batch is paid by this tenant, not handed off again.
+     */
+    public static final String HEADER_PROGRAM_BATCH_ID = "X-Program-Batch-ID";
+
+    /**
+     * Sent with a hand-off, with {@code X-Program-ID}: the registering institution whose programme the crediting batch
+     * pays (PHEE-486). The paying bank pays from that programme's account at the bank. It isn't
+     * {@code X-Registering-Institution-ID}, which would run the paying bank's GovStack flow (its own account lookup).
+     */
+    public static final String HEADER_PROGRAM_INSTITUTION_ID = "X-Program-Institution-ID";
+
 }

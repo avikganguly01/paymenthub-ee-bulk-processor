@@ -1,7 +1,6 @@
 package org.mifos.processor.bulk.zeebe.worker;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.csv.CsvMapper;
 import io.camunda.zeebe.client.ZeebeClient;
 import io.camunda.zeebe.client.api.worker.JobHandler;
 import jakarta.annotation.PostConstruct;
@@ -16,9 +15,6 @@ public abstract class BaseWorker {
 
     @Autowired
     protected ZeebeClient zeebeClient;
-
-    @Autowired
-    protected CsvMapper csvMapper;
 
     @Autowired
     protected ObjectMapper objectMapper;

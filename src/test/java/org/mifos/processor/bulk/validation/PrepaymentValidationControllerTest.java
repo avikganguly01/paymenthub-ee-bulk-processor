@@ -14,10 +14,13 @@ import com.fasterxml.jackson.dataformat.csv.CsvMapper;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mifos.connector.common.webclient.RestClients;
 import org.mifos.processor.bulk.closedloop.BankAccounts;
 import org.mifos.processor.bulk.closedloop.ClosedLoopBanks;
 import org.mifos.processor.bulk.config.BudgetAccountConfig;
@@ -26,7 +29,6 @@ import org.mifos.processor.bulk.config.PaymentModeMapping;
 import org.mifos.processor.bulk.format.RestRequestConvertor;
 import org.mifos.processor.bulk.properties.CallbackProperties;
 import org.mifos.processor.bulk.utility.Tenants;
-import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -54,13 +56,14 @@ class PrepaymentValidationControllerTest {
             """;
 
     private final BudgetAccountConfig budgetAccounts = mock(BudgetAccountConfig.class);
+    private PrepaymentValidationController controller;
     private MockMvc mvc;
 
     @BeforeEach
     void setUp() {
         PaymentModeConfiguration modes = mock(PaymentModeConfiguration.class);
         when(modes.getByMode("MOJALOOP")).thenReturn(mock(PaymentModeMapping.class));
-        PrepaymentValidationController controller = new PrepaymentValidationController(new RestTemplateBuilder());
+        controller = new PrepaymentValidationController(RestClients.builder().build());
         ReflectionTestUtils.setField(controller, "tenants", new Tenants("greenbank, redbank"));
         ReflectionTestUtils.setField(controller, "paymentModes", modes);
         ReflectionTestUtils.setField(controller, "budgetAccounts", budgetAccounts);
@@ -162,6 +165,28 @@ class PrepaymentValidationControllerTest {
             assertThat(result.get("numberOfInstructions").asInt()).isEqualTo(2);
             assertThat(result.get("numberOfFailedCases").asInt()).isEqualTo(1);
             assertThat(result.get("failedInstructions").get(0).get("reasonCode").asText()).isEqualTo("AG03");
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void theAddressIsCheckedAgainRightBeforeTheResultIsSent() throws Exception {
+        AtomicInteger requests = new AtomicInteger();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/result", exchange -> {
+            requests.incrementAndGet();
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            ReflectionTestUtils.setField(controller, "callbackProperties", new CallbackProperties(3, "", true));
+
+            ReflectionTestUtils.invokeMethod(controller, "send", "http://127.0.0.1:" + server.getAddress().getPort() + "/result",
+                    new PrepaymentValidation.Result("c-5", 0, 0, 0, List.of()));
+
+            assertThat(requests.get()).isZero();
         } finally {
             server.stop(0);
         }

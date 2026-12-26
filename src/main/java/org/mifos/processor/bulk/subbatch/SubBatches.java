@@ -1,14 +1,13 @@
 package org.mifos.processor.bulk.subbatch;
 
-import static org.mifos.processor.bulk.camel.config.CamelProperties.BATCH_ID_HEADER;
-import static org.mifos.processor.bulk.camel.config.CamelProperties.HEADER_PROGRAM_BATCH_ID;
-import static org.mifos.processor.bulk.camel.config.CamelProperties.SUB_BATCH_DETAILS;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.BATCH_ID;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.BATCH_ID_HEADER;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.COMPLETED_AMOUNT;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.FAILED_AMOUNT;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.FILE_NAME;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.HEADER_CLIENT_CORRELATION_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.HEADER_PLATFORM_TENANT_ID;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.HEADER_PROGRAM_BATCH_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.INIT_FAILURE_SUB_BATCHES;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.INIT_SUCCESS_SUB_BATCHES;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.ONGOING_AMOUNT;
@@ -16,6 +15,7 @@ import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PROGRAM_BATCH_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.REMAINING_SUB_BATCH;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.RESULT_FILE;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.SUB_BATCHES;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.SUB_BATCH_DETAILS;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.TENANT_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.TOTAL_AMOUNT;
 
@@ -33,7 +33,6 @@ import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.mifos.connector.common.worker.TryAgainException;
-import org.mifos.processor.bulk.camel.config.CamelProperties;
 import org.mifos.processor.bulk.config.ExternalApiPayloadConfig;
 import org.mifos.processor.bulk.config.PaymentModeConfiguration;
 import org.mifos.processor.bulk.config.PaymentModeMapping;
@@ -44,6 +43,7 @@ import org.mifos.processor.bulk.schema.Transaction;
 import org.mifos.processor.bulk.schema.TransactionResult;
 import org.mifos.processor.bulk.utility.Amounts;
 import org.mifos.processor.bulk.utility.Utils;
+import org.mifos.processor.bulk.zeebe.ZeebeVariables;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.ResourceAccessException;
@@ -175,7 +175,7 @@ public class SubBatches {
             Map<String, String> headers = new HashMap<>();
             headers.put(HEADER_PLATFORM_TENANT_ID, tenant);
             // a handed-off crediting batch pays its bank's own customers (PHEE-486)
-            headers.put(CamelProperties.PAYEE_DFSP_ID, handedOff ? tenant : row.getPayeeDfspId());
+            headers.put(ZeebeVariables.HEADER_PAYEE_DFSP_ID, handedOff ? tenant : row.getPayeeDfspId());
             headers.put(BATCH_ID_HEADER, subBatch == null ? (String) variables.get(BATCH_ID) : subBatch.getSubBatchId());
             // channel can key a payment by it in place of the sub-batch: a hand-off started twice pays the same rows
             // in two crediting batches with their own sub-batch IDs (PHEE-486)

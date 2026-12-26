@@ -1,12 +1,6 @@
 package org.mifos.processor.bulk.intake;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.mifos.processor.bulk.camel.config.CamelProperties.HEADER_PROGRAM_BATCH_ID;
-import static org.mifos.processor.bulk.camel.config.CamelProperties.HEADER_PROGRAM_ID;
-import static org.mifos.processor.bulk.camel.config.CamelProperties.HEADER_PROGRAM_INSTITUTION_ID;
-import static org.mifos.processor.bulk.camel.config.CamelProperties.HEADER_REGISTERING_INSTITUTE_ID;
-import static org.mifos.processor.bulk.camel.config.CamelProperties.PROGRAM_ID;
-import static org.mifos.processor.bulk.camel.config.CamelProperties.REGISTERING_INSTITUTE_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.APPROVAL_ENABLED;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.AUTHORIZATION_ENABLED;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.BATCH_AGGREGATE_ENABLED;
@@ -23,6 +17,10 @@ import static org.mifos.processor.bulk.zeebe.ZeebeVariables.FILE_NAME;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.FORMATTING_ENABLED;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.HEADER_CLIENT_CORRELATION_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.HEADER_PLATFORM_TENANT_ID;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.HEADER_PROGRAM_BATCH_ID;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.HEADER_PROGRAM_ID;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.HEADER_PROGRAM_INSTITUTION_ID;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.HEADER_REGISTERING_INSTITUTE_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.IS_FILE_VALID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.MAX_CALLBACK_RETRY;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.MAX_STATUS_RETRY;
@@ -36,8 +34,10 @@ import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PAYER_IDENTIFIER_VAL
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PHASES;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PHASE_COUNT;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PROGRAM_BATCH_ID;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PROGRAM_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PROGRAM_NAME;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PURPOSE;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.REGISTERING_INSTITUTE_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.REJECTED_PAYEES;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.REQUEST_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.SPLITTING_ENABLED;

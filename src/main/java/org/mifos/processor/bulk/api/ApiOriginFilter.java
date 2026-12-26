@@ -1,6 +1,6 @@
 package org.mifos.processor.bulk.api;
 
-import static org.mifos.processor.bulk.camel.config.CamelProperties.HEADER_PLATFORM_TENANT_ID;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.HEADER_PLATFORM_TENANT_ID;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;

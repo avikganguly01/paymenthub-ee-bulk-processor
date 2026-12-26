@@ -23,7 +23,7 @@ class RequiredSettingsTest {
     @Configuration(proxyBeanMethods = false)
     @EnableConfigurationProperties({ BatchFlowProperties.class, ApplicationProperties.class, AwsProperties.class, CallbackProperties.class,
             CsvProperties.class, PollingApiProperties.class, ZeebeProperties.class, AzureProperties.class,
-            BatchAuthorizationProperties.class, BpmnFlowsProperties.class, BulkProcessorProperties.class, CamelServerProperties.class,
+            BatchAuthorizationProperties.class, BpmnFlowsProperties.class, BulkProcessorProperties.class, TlsProperties.class,
             ChannelProperties.class, GovStackClientProperties.class, KafkaProperties.class, MockPaymentSchemaProperties.class,
             PubSubProperties.class, SecurityServerProperties.class })
     static class TypedRecords {}

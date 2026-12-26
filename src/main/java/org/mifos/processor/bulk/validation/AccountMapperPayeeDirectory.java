@@ -2,17 +2,12 @@ package org.mifos.processor.bulk.validation;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.time.Duration;
 import lombok.extern.slf4j.Slf4j;
 import org.mifos.processor.bulk.properties.IdentityAccountMapperProperties;
-import org.springframework.boot.web.client.RestTemplateBuilder;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpStatusCodeException;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
 /**
@@ -24,13 +19,12 @@ import org.springframework.web.util.UriComponentsBuilder;
 @Component
 public class AccountMapperPayeeDirectory implements PayeeDirectory {
 
-    private final RestTemplate restTemplate;
+    private final RestClient http;
     private final IdentityAccountMapperProperties accountMapper;
     private final ObjectMapper objectMapper;
 
-    public AccountMapperPayeeDirectory(RestTemplateBuilder builder, IdentityAccountMapperProperties accountMapper,
-            ObjectMapper objectMapper) {
-        this.restTemplate = builder.setConnectTimeout(Duration.ofSeconds(5)).setReadTimeout(Duration.ofSeconds(10)).build();
+    public AccountMapperPayeeDirectory(RestClient http, IdentityAccountMapperProperties accountMapper, ObjectMapper objectMapper) {
+        this.http = http;
         this.accountMapper = accountMapper;
         this.objectMapper = objectMapper;
     }
@@ -39,10 +33,9 @@ public class AccountMapperPayeeDirectory implements PayeeDirectory {
     public Entry find(String registeringInstitutionId, String payeeFunctionalId) {
         String url = UriComponentsBuilder.fromHttpUrl(accountMapper.hostname()).path("/beneficiaries/{id}")
                 .buildAndExpand(payeeFunctionalId).toUriString();
-        HttpHeaders headers = new HttpHeaders();
-        headers.set("X-Registering-Institution-ID", registeringInstitutionId);
         try {
-            String body = restTemplate.exchange(url, HttpMethod.GET, new HttpEntity<>(headers), String.class).getBody();
+            String body = http.get().uri(url).header("X-Registering-Institution-ID", registeringInstitutionId).retrieve()
+                    .body(String.class);
             JsonNode entry = objectMapper.readTree(body == null ? "{}" : body);
             return new Entry(Entry.Outcome.FOUND, text(entry, "bankingInstitutionCode"), text(entry, "financialAddress"));
         } catch (HttpStatusCodeException e) {

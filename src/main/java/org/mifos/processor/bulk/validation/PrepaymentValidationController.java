@@ -1,10 +1,10 @@
 package org.mifos.processor.bulk.validation;
 
-import static org.mifos.processor.bulk.camel.config.CamelProperties.CALLBACK;
-import static org.mifos.processor.bulk.camel.config.CamelProperties.HEADER_CLIENT_CORRELATION_ID;
-import static org.mifos.processor.bulk.camel.config.CamelProperties.HEADER_PLATFORM_TENANT_ID;
-import static org.mifos.processor.bulk.camel.config.CamelProperties.HEADER_PROGRAM_ID;
-import static org.mifos.processor.bulk.camel.config.CamelProperties.HEADER_REGISTERING_INSTITUTE_ID;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.CALLBACK;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.HEADER_CLIENT_CORRELATION_ID;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.HEADER_PLATFORM_TENANT_ID;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.HEADER_PROGRAM_ID;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.HEADER_REGISTERING_INSTITUTE_ID;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.MappingIterator;
@@ -17,8 +17,8 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.net.InetAddress;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -38,16 +38,14 @@ import org.mifos.processor.bulk.schema.Transaction;
 import org.mifos.processor.bulk.utility.CallbackUrls;
 import org.mifos.processor.bulk.utility.Tenants;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.web.client.RestTemplateBuilder;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
 
@@ -89,10 +87,10 @@ public class PrepaymentValidationController {
     @Autowired
     private CallbackProperties callbackProperties;
 
-    private final RestTemplate callbacks;
+    private final RestClient http;
 
-    public PrepaymentValidationController(RestTemplateBuilder builder) {
-        this.callbacks = builder.setConnectTimeout(Duration.ofSeconds(5)).setReadTimeout(Duration.ofSeconds(20)).build();
+    public PrepaymentValidationController(RestClient http) {
+        this.http = http;
     }
 
     @PostMapping(value = "/batchtransactions/validation", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -120,10 +118,7 @@ public class PrepaymentValidationController {
         }
         if (!blank(callbackUrl)) {
             try {
-                var target = CallbackUrls.check(callbackUrl, CallbackUrls.parseAllowedHosts(callbackProperties.allowedHosts()));
-                if (callbackProperties.blockLocalAddresses()) {
-                    CallbackUrls.checkAddress(target, InetAddress::getAllByName);
-                }
+                checked(callbackUrl);
             } catch (IllegalArgumentException e) {
                 return badRequest("Invalid " + CALLBACK + ": " + e.getMessage());
             }
@@ -185,15 +180,30 @@ public class PrepaymentValidationController {
         return rows;
     }
 
+    private URI checked(String callbackUrl) {
+        URI target = CallbackUrls.check(callbackUrl, CallbackUrls.parseAllowedHosts(callbackProperties.allowedHosts()));
+        if (callbackProperties.blockLocalAddresses()) {
+            CallbackUrls.checkAddress(target, InetAddress::getAllByName);
+        }
+        return target;
+    }
+
     private void send(String callbackUrl, PrepaymentValidation.Result result) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
         try {
-            callbacks.postForEntity(callbackUrl, new HttpEntity<>(result, headers), Void.class);
-            log.info("Prepayment validation {}: {} of {} instructions failed; result sent", result.clientCorrelationId(),
-                    result.numberOfFailedCases(), result.numberOfInstructions());
-        } catch (RuntimeException e) {
-            log.warn("Prepayment validation {}: the result couldn't be delivered: {}", result.clientCorrelationId(), e.getMessage());
+            // checked again: what the host name stands for may have changed since the request was accepted
+            URI target = checked(callbackUrl);
+            // written with the service's mapper, which leaves nulls out
+            int status = http.post().uri(target).contentType(MediaType.APPLICATION_JSON).body(objectMapper.writeValueAsBytes(result))
+                    .exchange((request, answer) -> answer.getStatusCode().value());
+            if (HttpStatusCode.valueOf(status).is2xxSuccessful()) {
+                log.info("Prepayment validation {}: {} of {} instructions failed; result sent", result.clientCorrelationId(),
+                        result.numberOfFailedCases(), result.numberOfInstructions());
+            } else {
+                log.warn("Prepayment validation {}: the result couldn't be delivered: HTTP {}", result.clientCorrelationId(), status);
+            }
+        } catch (IOException | RuntimeException e) {
+            log.warn("Prepayment validation {}: the result couldn't be delivered: {}", result.clientCorrelationId(),
+                    e.getClass().getSimpleName());
         }
     }
 

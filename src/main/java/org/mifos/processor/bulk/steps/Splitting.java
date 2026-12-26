@@ -1,17 +1,17 @@
 package org.mifos.processor.bulk.steps;
 
-import static org.mifos.processor.bulk.camel.config.CamelProperties.REGISTERING_INSTITUTE_ID;
-import static org.mifos.processor.bulk.camel.config.CamelProperties.SUB_BATCH_CREATED;
-import static org.mifos.processor.bulk.camel.config.CamelProperties.SUB_BATCH_DETAILS;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.BATCH_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.CLIENT_CORRELATION_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.FILE_NAME;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.INIT_FAILURE_SUB_BATCHES;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.INIT_SUCCESS_SUB_BATCHES;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PAYER_IDENTIFIER;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.REGISTERING_INSTITUTE_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.REQUEST_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.SPLITTING_FAILED;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.SUB_BATCHES;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.SUB_BATCH_CREATED;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.SUB_BATCH_DETAILS;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;

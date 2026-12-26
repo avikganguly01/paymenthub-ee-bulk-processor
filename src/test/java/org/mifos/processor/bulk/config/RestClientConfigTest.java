@@ -9,7 +9,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mifos.processor.bulk.properties.CamelServerProperties;
+import org.mifos.processor.bulk.properties.TlsProperties;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.web.client.ResourceAccessException;
@@ -43,7 +43,7 @@ class RestClientConfigTest {
     }
 
     private int status(boolean disableSsl) {
-        return new RestClientConfig().restClient(new CamelServerProperties(0, disableSsl)).get()
-                .uri("https://localhost:" + server.httpsPort()).exchange((request, answer) -> answer.getStatusCode().value());
+        return new RestClientConfig().restClient(new TlsProperties(disableSsl)).get().uri("https://localhost:" + server.httpsPort())
+                .exchange((request, answer) -> answer.getStatusCode().value());
     }
 }

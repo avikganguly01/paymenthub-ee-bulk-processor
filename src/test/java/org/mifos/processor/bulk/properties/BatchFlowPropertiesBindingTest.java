@@ -148,7 +148,7 @@ class BatchFlowPropertiesBindingTest {
         // PHEE-411: no authorizer by default, and nothing set under the deprecated mock-payment-schema.* names
         assertThat(binder.bind("batch-authorization", BatchAuthorizationProperties.class).get().contactpoint()).isEmpty();
         assertThat(binder.bind("mock-payment-schema", MockPaymentSchemaProperties.class).isBound()).isFalse();
-        assertThat(binder.bind("camel", CamelServerProperties.class).get().disableSsl()).isFalse();
+        assertThat(binder.bind("camel", TlsProperties.class).get().disableSsl()).isFalse();
         assertThat(binder.bind("gov-stack-client", GovStackClientProperties.class).get().headerValue()).isEqualTo("PAYMENT-BB");
         assertThat(binder.bind("channel", ChannelProperties.class).get().hostname())
                 .isEqualTo("https://paymenthub-ee-connector-channel:8443");

@@ -7,5 +7,5 @@ import org.springframework.validation.annotation.Validated;
 /** {@code bpmn.flows.*}: the workflows bulk-processor starts (PHEE-547: these were {@code @Value} injections). */
 @Validated
 @ConfigurationProperties(prefix = "bpmn.flows")
-public record BpmnFlowsProperties(@DefaultValue("") String internationalRemittancePayer, @DefaultValue("") String slcb) {
+public record BpmnFlowsProperties(@DefaultValue("") String internationalRemittancePayer) {
 }

@@ -1,14 +1,14 @@
 package org.mifos.processor.bulk.api.definition;
 
-import static org.mifos.processor.bulk.camel.config.CamelProperties.CALLBACK;
-import static org.mifos.processor.bulk.camel.config.CamelProperties.HEADER_CLIENT_CORRELATION_ID;
-import static org.mifos.processor.bulk.camel.config.CamelProperties.HEADER_PLATFORM_TENANT_ID;
-import static org.mifos.processor.bulk.camel.config.CamelProperties.HEADER_PROGRAM_BATCH_ID;
-import static org.mifos.processor.bulk.camel.config.CamelProperties.HEADER_PROGRAM_ID;
-import static org.mifos.processor.bulk.camel.config.CamelProperties.HEADER_PROGRAM_INSTITUTION_ID;
-import static org.mifos.processor.bulk.camel.config.CamelProperties.HEADER_REGISTERING_INSTITUTE_ID;
-import static org.mifos.processor.bulk.camel.config.CamelProperties.PAYEE_DFSP_ID;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.CALLBACK;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.FILE_NAME;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.HEADER_CLIENT_CORRELATION_ID;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.HEADER_PAYEE_DFSP_ID;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.HEADER_PLATFORM_TENANT_ID;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.HEADER_PROGRAM_BATCH_ID;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.HEADER_PROGRAM_ID;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.HEADER_PROGRAM_INSTITUTION_ID;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.HEADER_REGISTERING_INSTITUTE_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.HEADER_TYPE;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PURPOSE;
 
@@ -34,7 +34,7 @@ public interface BatchTransactions {
             @RequestHeader(value = HEADER_REGISTERING_INSTITUTE_ID, required = false) String registeringInstitutionId,
             @RequestHeader(value = HEADER_PROGRAM_ID, required = false) String programId,
             @RequestHeader(value = CALLBACK, required = false) String callbackUrl,
-            @RequestHeader(value = PAYEE_DFSP_ID, required = false) String payeeDfspId,
+            @RequestHeader(value = HEADER_PAYEE_DFSP_ID, required = false) String payeeDfspId,
             @RequestHeader(value = HEADER_PROGRAM_BATCH_ID, required = false) String programBatchId,
             @RequestHeader(value = HEADER_PROGRAM_INSTITUTION_ID, required = false) String programInstitutionId) throws IOException;
 

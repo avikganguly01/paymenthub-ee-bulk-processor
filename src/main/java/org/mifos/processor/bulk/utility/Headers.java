@@ -2,7 +2,6 @@ package org.mifos.processor.bulk.utility;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Set;
 
 public final class Headers {
 
@@ -16,10 +15,6 @@ public final class Headers {
 
     public Map<String, Object> getHeaders() {
         return headers;
-    }
-
-    public Set<String> getHeadersKey() {
-        return this.headers.keySet();
     }
 
     public Object get(String key) {

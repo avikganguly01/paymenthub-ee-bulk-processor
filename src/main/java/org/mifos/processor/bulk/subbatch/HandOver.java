@@ -1,12 +1,12 @@
 package org.mifos.processor.bulk.subbatch;
 
-import static org.mifos.processor.bulk.camel.config.CamelProperties.PROGRAM_ID;
-import static org.mifos.processor.bulk.camel.config.CamelProperties.REGISTERING_INSTITUTE_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.DEBULKINGDFSPID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.FILE_NAME;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PARTY_LOOKUP_FAILED;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PAYEE_DFSP_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PAYMENT_MODE;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PROGRAM_ID;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.REGISTERING_INSTITUTE_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.REJECTED_PAYEES;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.TENANT_ID;
 

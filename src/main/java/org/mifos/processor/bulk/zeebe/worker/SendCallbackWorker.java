@@ -1,9 +1,9 @@
 package org.mifos.processor.bulk.zeebe.worker;
 
 import static org.mifos.connector.common.worker.StepHandler.step;
-import static org.mifos.processor.bulk.camel.config.CamelProperties.CALLBACK_RESPONSE_CODE;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.BATCH_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.CALLBACK;
+import static org.mifos.processor.bulk.zeebe.ZeebeVariables.CALLBACK_RESPONSE_CODE;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.CALLBACK_RETRY;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.CALLBACK_SUCCESS;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.COMPLETION_RATE;
