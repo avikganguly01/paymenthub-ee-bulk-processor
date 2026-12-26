@@ -1,4 +1,4 @@
-package org.mifos.processor.bulk.camel.routes;
+package org.mifos.processor.bulk.callback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -42,9 +42,9 @@ class StatusPushTest {
     }
 
     @Test
-    void everySpecFieldFromTheBatchsFigures() throws Exception {
-        JsonNode body = MAPPER.readTree(SendCallbackRoute.statusUpdateBody("corr-1", "batch-1", "The batch is complete",
-                throughZeebe(BatchFigures.of(summary())), null, MAPPER));
+    void everySpecFieldFromTheBatchsFigures() {
+        JsonNode body = MAPPER.valueToTree(
+                ClientCallbacks.statusUpdate("corr-1", "batch-1", "The batch is complete", throughZeebe(BatchFigures.of(summary())), null));
 
         assertThat(body.fieldNames()).toIterable().containsExactlyElementsOf(SPEC_FIELDS);
         assertThat(body.get("requestId").asText()).isEqualTo("corr-1");
@@ -62,9 +62,9 @@ class StatusPushTest {
     }
 
     @Test
-    void theSpecKeysAreWrittenAsNullWhenThereAreNoFigures() throws Exception {
+    void theSpecKeysAreWrittenAsNullWhenThereAreNoFigures() {
         // a failed batch's push, or one sent before any aggregate read the summary
-        JsonNode body = MAPPER.readTree(SendCallbackRoute.statusUpdateBody("corr-1", "batch-1", "The batch failed", null, null, MAPPER));
+        JsonNode body = MAPPER.valueToTree(ClientCallbacks.statusUpdate("corr-1", "batch-1", "The batch failed", null, null));
 
         assertThat(body.fieldNames()).toIterable().containsExactlyElementsOf(SPEC_FIELDS);
         assertThat(body.get("result_file").isNull()).isTrue();
@@ -73,29 +73,29 @@ class StatusPushTest {
     }
 
     @Test
-    void figuresThatDontReadAreLeftOutAndThePushStillGoes() throws Exception {
+    void figuresThatDontReadAreLeftOutAndThePushStillGoes() {
         JsonNode body = MAPPER
-                .readTree(SendCallbackRoute.statusUpdateBody("corr-1", "batch-1", "note", Map.of("total", "not a number"), null, MAPPER));
+                .valueToTree(ClientCallbacks.statusUpdate("corr-1", "batch-1", "note", Map.of("total", "not a number"), null));
 
         assertThat(body.get("TotalTransactions").isNull()).isTrue();
         assertThat(body.get("batchId").asText()).isEqualTo("batch-1");
     }
 
     @Test
-    void theRejectedPayeesFollowTheSpecFields() throws Exception {
+    void theRejectedPayeesFollowTheSpecFields() {
         RejectedPayee one = new RejectedPayee("r2", "0423999999", "RJCT", "AC03", RejectedPayee.NOT_REGISTERED, "10", "USD");
-        JsonNode body = MAPPER.readTree(SendCallbackRoute.statusUpdateBody("corr-1", "batch-1", "note",
-                throughZeebe(BatchFigures.of(summary())), List.of(MAPPER.convertValue(one, Map.class)), MAPPER));
+        JsonNode body = MAPPER.valueToTree(ClientCallbacks.statusUpdate("corr-1", "batch-1", "note",
+                throughZeebe(BatchFigures.of(summary())), List.of(MAPPER.convertValue(one, Map.class))));
 
         assertThat(body.get("numberOfFailedCases").asInt()).isEqualTo(1);
         assertThat(body.get("failedAccountLookups").get(0).get("instructionID").asText()).isEqualTo("r2");
     }
 
     @Test
-    void anAmountKeepsItsExactValueThroughZeebe() throws Exception {
+    void anAmountKeepsItsExactValueThroughZeebe() {
         BatchDTO s = summary();
         s.setTotalAmount(new BigDecimal("12345678901234.01"));
-        JsonNode body = MAPPER.readTree(SendCallbackRoute.statusUpdateBody("c", "b", "n", throughZeebe(BatchFigures.of(s)), null, MAPPER));
+        JsonNode body = MAPPER.valueToTree(ClientCallbacks.statusUpdate("c", "b", "n", throughZeebe(BatchFigures.of(s)), null));
 
         assertThat(body.get("totalAmount").decimalValue()).isEqualByComparingTo("12345678901234.01");
     }

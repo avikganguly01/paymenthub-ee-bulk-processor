@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.mifos.connector.common.worker.CannotRetryException;
 
 /**
  * SendCallbackWorker is the last worker in the batch flow. Before PHEE-428 it parsed four job variables with
@@ -27,18 +28,9 @@ class SendCallbackWorkerVariablesTest {
 
     @Test
     void namesTheVariableWhenMissingOrInvalid() {
-        assertThatThrownBy(() -> SendCallbackWorker.intVariable(Map.of(), "maxStatusRetry", null))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("Missing job variable maxStatusRetry");
+        assertThatThrownBy(() -> SendCallbackWorker.intVariable(Map.of(), "maxStatusRetry", null)).isInstanceOf(CannotRetryException.class)
+                .hasMessage("Missing job variable maxStatusRetry");
         assertThatThrownBy(() -> SendCallbackWorker.intVariable(Map.of("completionThreshold", "high"), "completionThreshold", null))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("Job variable completionThreshold is not a number: high");
-    }
-
-    /** PHEE-486: the BPMN's gateway after the callback raised an incident on a null response code. */
-    @Test
-    void aFailedCallbackWithNoHttpAnswerRecordsNone_soTheGatewayCanCompareIt() {
-        assertThat(SendCallbackWorker.responseCodeFor(null, false)).isEqualTo(SendCallbackWorker.NO_HTTP_ANSWER);
-        assertThat(SendCallbackWorker.responseCodeFor(null, null)).isEqualTo(SendCallbackWorker.NO_HTTP_ANSWER);
-        assertThat(SendCallbackWorker.responseCodeFor(503, false)).isEqualTo(503);
-        assertThat(SendCallbackWorker.responseCodeFor(null, true)).isNull();
+                .isInstanceOf(CannotRetryException.class).hasMessage("Job variable completionThreshold is not a number: high");
     }
 }

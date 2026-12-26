@@ -1,80 +1,71 @@
 package org.mifos.processor.bulk.zeebe.worker;
 
-import static org.mifos.processor.bulk.camel.config.CamelProperties.BATCH_STATUS_FAILED;
+import static org.mifos.connector.common.worker.JobVariables.requiredText;
+import static org.mifos.connector.common.worker.StepHandler.step;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.BATCH_FIGURES;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.BATCH_ID;
-import static org.mifos.processor.bulk.zeebe.ZeebeVariables.CALLBACK;
-import static org.mifos.processor.bulk.zeebe.ZeebeVariables.CALLBACK_RETRY;
-import static org.mifos.processor.bulk.zeebe.ZeebeVariables.CLIENT_CORRELATION_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.COMPLETION_RATE;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.ERROR_CODE;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.ERROR_DESCRIPTION;
-import static org.mifos.processor.bulk.zeebe.ZeebeVariables.MAX_CALLBACK_RETRY;
-import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PHASES;
-import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PHASE_COUNT;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.RETRY;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.TENANT_ID;
+import static org.mifos.processor.bulk.zeebe.worker.SendCallbackWorker.intVariable;
 
+import java.util.HashMap;
 import java.util.Map;
-import org.apache.camel.Exchange;
-import org.apache.camel.support.DefaultExchange;
-import org.mifos.processor.bulk.camel.routes.RouteId;
+import org.mifos.connector.common.worker.TryAgainException;
+import org.mifos.processor.bulk.operations.OperationsClient;
+import org.mifos.processor.bulk.operations.OperationsClient.NoTokenException;
+import org.mifos.processor.bulk.schema.BatchDTO;
+import org.mifos.processor.bulk.schema.BatchFigures;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClientResponseException;
 
+/** A failure completes the job with the rate as it was: the workflow asks again after a timer, and counts. */
 @Component
 public class AggregateWorker extends BaseWorker {
 
+    @Autowired
+    private OperationsClient operations;
+
     @Override
     public void setup() {
-        // newWorker(Worker.BATCH_STATUS, (client, job) -> {
-        newWorker(Worker.BATCH_AGGREGATE, (client, job) -> {
-            logger.info("Started batchAggregateWorker");
-            logger.debug("Job '{}' started from process '{}' with key {}", job.getType(), job.getBpmnProcessId(), job.getKey());
-            Map<String, Object> variables = job.getVariablesAsMap();
-
-            int retry = (int) variables.getOrDefault(RETRY, 0);
-            int successRate = (int) variables.getOrDefault(COMPLETION_RATE, 0);
-
-            Exchange exchange = new DefaultExchange(camelContext);
-            exchange.setProperty(CLIENT_CORRELATION_ID, variables.get(CLIENT_CORRELATION_ID));
-            exchange.setProperty(BATCH_ID, variables.get(BATCH_ID));
-            exchange.setProperty(TENANT_ID, variables.get(TENANT_ID));
-            exchange.setProperty(MAX_CALLBACK_RETRY, variables.get(MAX_CALLBACK_RETRY));
-            exchange.setProperty(CALLBACK_RETRY, variables.getOrDefault(CALLBACK_RETRY, 0));
-            exchange.setProperty(CALLBACK, variables.get(CALLBACK));
-            // exchange.setProperty(COMPLETION_RATE, variables.get(COMPLETION_RATE));
-            exchange.setProperty(PHASES, variables.get(PHASES));
-            exchange.setProperty(PHASE_COUNT, variables.get(PHASE_COUNT));
-            sendToCamelRoute(RouteId.BATCH_AGGREGATE, exchange);
-
-            Boolean batchStatusFailed = exchange.getProperty(BATCH_STATUS_FAILED, Boolean.class);
-            Number completionRate = exchange.getProperty(COMPLETION_RATE, Number.class);
-            if (exchange.getException() != null || (!Boolean.TRUE.equals(batchStatusFailed) && completionRate == null)) {
-                // an exception, or a route that set no rate, was an NPE here (unboxing COMPLETION_RATE) and an
-                // incident: report it as a failed aggregate instead, and let the BPMN retry (PHEE-507)
-                logger.error("Batch aggregate for {} failed: {}", variables.get(BATCH_ID),
-                        exchange.getException() == null ? "no completion rate" : exchange.getException().getClass().getName());
-                variables.put(ERROR_CODE, null);
-                variables.put(ERROR_DESCRIPTION, "The batch aggregate failed");
-            } else if (!Boolean.TRUE.equals(batchStatusFailed)) {
-                successRate = completionRate.intValue();
-                Object figures = exchange.getProperty(BATCH_FIGURES);
-                if (figures != null) {
-                    variables.put(BATCH_FIGURES, objectMapper.convertValue(figures, Map.class));
-                }
-            } else {
-                variables.put(ERROR_CODE, exchange.getProperty(ERROR_CODE));
-                variables.put(ERROR_DESCRIPTION, exchange.getProperty(ERROR_DESCRIPTION));
-                logger.info("Error: {}, {}", variables.get(ERROR_CODE), variables.get(ERROR_DESCRIPTION));
-            }
-
-            variables.put(COMPLETION_RATE, successRate);
-            variables.put(RETRY, ++retry);
-
-            logger.info("Retry: {} and Success Rate: {}", retry, successRate);
-            client.newCompleteCommand(job.getKey()).variables(variables).send();
-            logger.info("Completed batchAggregateWorker");
-        });
+        newWorker(Worker.BATCH_AGGREGATE, step(this::run, null));
     }
 
+    Map<String, Object> run(Map<String, Object> variables) {
+        String batchId = requiredText(variables, BATCH_ID);
+        Map<String, Object> result = new HashMap<>();
+        result.put(RETRY, intVariable(variables, RETRY, 0) + 1);
+        result.put(COMPLETION_RATE, intVariable(variables, COMPLETION_RATE, 0));
+        try {
+            BatchDTO batch = operations.aggregate(requiredText(variables, TENANT_ID), batchId);
+            if (batch == null) {
+                logger.info("Batch {} has no summary yet", batchId);
+                result.put(COMPLETION_RATE, 0);
+            } else if (batch.getTotal() == null || batch.getSuccessful() == null) {
+                failed(result, "200", "The batch summary has no total or successful count");
+            } else {
+                result.put(COMPLETION_RATE, batch.getTotal() == 0 ? 0 : (int) ((double) batch.getSuccessful() / batch.getTotal() * 100));
+                result.put(BATCH_FIGURES, objectMapper.convertValue(BatchFigures.of(batch), Map.class));
+            }
+        } catch (NoTokenException e) {
+            logger.error("Batch aggregate for {} failed: {}", batchId, e.getMessage());
+            failed(result, String.valueOf(e.status()), "Could not get an access token");
+        } catch (TryAgainException e) {
+            logger.error("Batch aggregate for {} failed: {}", batchId, e.getMessage());
+            failed(result, null, "The batch aggregate failed");
+        } catch (RestClientResponseException e) {
+            logger.error("Batch aggregate for {} failed: {}", batchId, e.getMessage());
+            failed(result, String.valueOf(e.getStatusCode().value()), e.getResponseBodyAsString());
+        }
+        logger.info("Batch {}: {} percent completed after {} checks", batchId, result.get(COMPLETION_RATE), result.get(RETRY));
+        return result;
+    }
+
+    private static void failed(Map<String, Object> result, String code, String description) {
+        result.put(ERROR_CODE, code);
+        result.put(ERROR_DESCRIPTION, description);
+    }
 }

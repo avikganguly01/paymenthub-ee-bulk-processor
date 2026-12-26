@@ -1,5 +1,6 @@
 package org.mifos.processor.bulk.zeebe.worker;
 
+import static org.mifos.connector.common.worker.StepHandler.step;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.APPROVED_AMOUNT;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.AUTHORIZATION_ACCEPTED;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.AUTHORIZATION_FAIL_REASON;
@@ -14,26 +15,21 @@ import static org.mifos.processor.bulk.zeebe.ZeebeVariables.PAYER_IDENTIFIER_TYP
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.TENANT_ID;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.TOTAL_AMOUNT;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import io.micrometer.core.instrument.util.StringUtils;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import org.mifos.connector.common.worker.CannotRetryException;
+import org.mifos.connector.common.worker.TryAgainException;
 import org.mifos.processor.bulk.properties.BatchAuthorizationProperties;
 import org.mifos.processor.bulk.properties.BatchAuthorizerSettings;
 import org.mifos.processor.bulk.properties.MockPaymentSchemaProperties;
 import org.mifos.processor.bulk.schema.AuthorizationRequest;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 
 @Component
 public class AuthorizationWorker extends BaseWorker {
@@ -52,7 +48,7 @@ public class AuthorizationWorker extends BaseWorker {
     private static final String X_CALLBACK_URL = "X-CallbackURL";
 
     @Autowired
-    ObjectMapper objectMapper;
+    private RestClient http;
 
     @Override
     public void setup() {
@@ -63,59 +59,45 @@ public class AuthorizationWorker extends BaseWorker {
         if (workerConfig.isAuthorizationWorkerEnabled && !authorizer.hasAuthorizer()) {
             logger.error(noAuthorizerMessage());
         }
-        newWorker(Worker.AUTHORIZATION, (client, job) -> {
-            logger.info("Job '{}' started from process '{}' with key {}", job.getType(), job.getBpmnProcessId(), job.getKey());
-            Map<String, Object> variables = job.getVariablesAsMap();
+        newWorker(Worker.AUTHORIZATION, (client, job) -> step(vars -> run(vars, Long.toString(job.getKey())), null).handle(client, job));
+    }
 
-            if (!workerConfig.isAuthorizationWorkerEnabled) {
-                variables.put(AUTHORIZATION_SUCCESSFUL, true);
-                client.newCompleteCommand(job.getKey()).variables(variables).send();
-                return;
-            }
+    private Map<String, Object> run(Map<String, Object> variables, String clientCorrelationId) {
+        if (!workerConfig.isAuthorizationWorkerEnabled) {
+            return Map.of(AUTHORIZATION_SUCCESSFUL, true);
+        }
+        // retrying can't supply an authorizer, so the job raises an incident that names the setting (PHEE-411)
+        if (!authorizer.hasAuthorizer()) {
+            throw new CannotRetryException(noAuthorizerMessage());
+        }
+        String batchId = (String) variables.get(BATCH_ID);
+        String payerIdentifier = (String) variables.get("payerIdentifier");
+        String currency = (String) variables.get("currency");
+        String amount = amountToAuthorize(variables);
 
-            // no default authorizer any more (it was mock-payment-schema): retrying can't supply one, so the job raises
-            // an incident that names the setting (PHEE-411)
-            if (!authorizer.hasAuthorizer()) {
-                client.newFailCommand(job.getKey()).retries(0).errorMessage(noAuthorizerMessage()).send().join();
-                return;
-            }
+        // no single payer or currency: the payer's bank has nothing to check, so the batch is declined here, by the
+        // same message an N from the bank sends, rather than asking about a null payer (PHEE-493)
+        String unauthorizable = whyUnauthorizable(payerIdentifier, currency);
+        if (unauthorizable != null) {
+            logger.warn("Batch {}: not sent for authorization: {}", batchId, unauthorizable);
+            zeebeClient.newPublishMessageCommand().messageName(AUTHORIZATION_RESPONSE).correlationKey(clientCorrelationId)
+                    .timeToLive(Duration.ofMinutes(5)).variables(declined(clientCorrelationId, unauthorizable)).send().join();
+        }
+        boolean accepted = unauthorizable == null && askAuthorizer(clientCorrelationId, (String) variables.get(TENANT_ID),
+                new AuthorizationRequest(batchId, payerIdentifier, currency, amount, (String) variables.get(PAYER_IDENTIFIER_TYPE)));
+        return Map.of(APPROVED_AMOUNT, amount, CLIENT_CORRELATION_ID, clientCorrelationId, AUTHORIZATION_ACCEPTED, accepted);
+    }
 
-            // names only: the values include payer and payee identifiers (PHEE-515)
-            logger.debug("Variables: {}", variables.keySet());
-
-            String payerIdentifier = (String) variables.get("payerIdentifier");
-            String totalBatchAmount = amountToAuthorize(variables);
-            String currency = (String) variables.get("currency");
-
-            String batchId = (String) variables.get(BATCH_ID);
-            String clientCorrelationId = Long.toString(job.getKey());
-
-            // no single payer or currency: the payer's bank has nothing to check, so the batch is declined here, by
-            // the same message an N from the bank sends, rather than asking about a null payer (PHEE-493)
-            String unauthorizable = whyUnauthorizable(payerIdentifier, currency);
-            if (unauthorizable != null) {
-                logger.warn("Batch {}: not sent for authorization: {}", batchId, unauthorizable);
-                variables.put(APPROVED_AMOUNT, totalBatchAmount);
-                variables.put(CLIENT_CORRELATION_ID, clientCorrelationId);
-                variables.put(AUTHORIZATION_ACCEPTED, false);
-                client.newCompleteCommand(job.getKey()).variables(variables).send().join();
-                zeebeClient.newPublishMessageCommand().messageName(AUTHORIZATION_RESPONSE).correlationKey(clientCorrelationId)
-                        .timeToLive(Duration.ofMinutes(5)).variables(declined(clientCorrelationId, unauthorizable)).send();
-                return;
-            }
-
-            AuthorizationRequest requestPayload = new AuthorizationRequest(batchId, payerIdentifier, currency, totalBatchAmount,
-                    (String) variables.get(PAYER_IDENTIFIER_TYPE));
-            HttpStatus httpStatus = invokeBatchAuthorizationApi(batchId, requestPayload, clientCorrelationId,
-                    (String) variables.get(TENANT_ID));
-
-            logger.info("Httpstatus: {}", httpStatus);
-
-            variables.put(APPROVED_AMOUNT, totalBatchAmount);
-            variables.put(CLIENT_CORRELATION_ID, clientCorrelationId);
-            variables.put(AUTHORIZATION_ACCEPTED, httpStatus.is2xxSuccessful());
-            client.newCompleteCommand(job.getKey()).variables(variables).send();
-        });
+    /** Whether the authorizer took the request. Its decision comes later, as a message. */
+    private boolean askAuthorizer(String clientCorrelationId, String tenant, AuthorizationRequest request) {
+        return http.post().uri(authorizationUrl(authorizer, request.getBatchId()))
+                .headers(headers -> headers.addAll(authorizationHeaders(clientCorrelationId, callbackURLPath, tenant))).body(request)
+                .exchange((sent, answer) -> {
+                    if (answer.getStatusCode().isError()) {
+                        throw new TryAgainException("The batch authorizer answered HTTP " + answer.getStatusCode().value());
+                    }
+                    return answer.getStatusCode().is2xxSuccessful();
+                });
     }
 
     /** The incident's message when authorization is on and no authorizer is configured. */
@@ -151,7 +133,7 @@ public class AuthorizationWorker extends BaseWorker {
      * ({@code totalApprovedAmount}), or the batch total ({@code totalAmount}) when no lookup ran. This read
      * {@code "partyLookupSuccessfulTransactionAmount"}, a name nothing sets, so every batch was authorized for 0.
      *
-     * @throws IllegalStateException
+     * @throws CannotRetryException
      *             naming the variables, if neither is set: the job fails rather than authorizing an unknown amount
      */
     static String amountToAuthorize(Map<String, Object> variables) {
@@ -162,7 +144,7 @@ public class AuthorizationWorker extends BaseWorker {
                 return new BigDecimal(value.toString().trim()).toPlainString();
             }
         }
-        throw new IllegalStateException("missing Zeebe variable " + PARTY_LOOKUP_SUCCESSFUL_TRANSACTION_AMOUNT + " (or " + TOTAL_AMOUNT
+        throw new CannotRetryException("missing Zeebe variable " + PARTY_LOOKUP_SUCCESSFUL_TRANSACTION_AMOUNT + " (or " + TOTAL_AMOUNT
                 + "): no amount to authorize");
     }
 
@@ -172,7 +154,7 @@ public class AuthorizationWorker extends BaseWorker {
      */
     static HttpHeaders authorizationHeaders(String clientCorrelationId, String callbackUrl, String tenant) {
         HttpHeaders headers = new HttpHeaders();
-        // without it, RestTemplate picks the XML converter (jackson-dataformat-xml is on the classpath) and the
+        // without it, Spring picks the XML converter (jackson-dataformat-xml is on the classpath) and the
         // authorizer gets XML (PHEE-493)
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.add(X_CLIENT_CORRELATION_ID, clientCorrelationId);
@@ -188,26 +170,6 @@ public class AuthorizationWorker extends BaseWorker {
      */
     static String authorizationUrl(BatchAuthorizerSettings settings, String batchId) {
         return settings.contactpoint() + settings.endpoint() + batchId + "?command=authorize";
-    }
-
-    private HttpStatus invokeBatchAuthorizationApi(String batchId, AuthorizationRequest requestPayload, String clientCorrelationId,
-            String tenant) throws JsonProcessingException {
-        logger.info("Calling auth API");
-        if (StringUtils.isBlank(requestPayload.getAmount())) {
-            requestPayload.setAmount("0");
-        }
-        RestTemplate restTemplate = new RestTemplate();
-        HttpHeaders headers = authorizationHeaders(clientCorrelationId, callbackURLPath, tenant);
-
-        HttpEntity<AuthorizationRequest> requestEntity = new HttpEntity<>(requestPayload, headers);
-        String endpoint = authorizationUrl(authorizer, batchId);
-
-        logger.debug("Auth API request headers: {}", headers);
-        logger.info("Batch authorization endpoint: {}", endpoint);
-        // the payload names the payer: personal data stays out of the log (PHEE-515)
-        ResponseEntity<String> responseEntity = restTemplate.exchange(endpoint, HttpMethod.POST, requestEntity, String.class);
-        // Spring 6: getStatusCode() returns HttpStatusCode; convert to keep the HttpStatus signature
-        return HttpStatus.valueOf(responseEntity.getStatusCode().value());
     }
 
     /**

@@ -1,4 +1,4 @@
-package org.mifos.processor.bulk.zeebe.worker;
+package org.mifos.processor.bulk.lookup;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mifos.processor.bulk.zeebe.ZeebeVariables.BATCH_ACCOUNT_LOOKUP_RETRY;
@@ -27,22 +27,22 @@ class BatchAccountLookupUnavailableTest {
     void theCallbacksErrorCodeIsRead() {
         ObjectMapper objectMapper = new ObjectMapper();
 
-        assertThat(BatchAccountLookupCallbackWorker.errorCodeOf(objectMapper,
+        assertThat(AccountLookups.errorCodeOf(objectMapper,
                 "{\"requestID\":\"1\",\"beneficiaryDTOList\":[],\"errorCode\":\"ACCOUNT_VALIDATION_UNAVAILABLE\"}")).isEqualTo(UNAVAILABLE);
-        assertThat(BatchAccountLookupCallbackWorker.errorCodeOf(objectMapper, "{\"requestId\":\"1\",\"beneficiaryDTOList\":[]}")).isNull();
-        assertThat(BatchAccountLookupCallbackWorker.errorCodeOf(objectMapper, null)).isNull();
-        assertThat(BatchAccountLookupCallbackWorker.errorCodeOf(objectMapper, "not json")).isNull();
+        assertThat(AccountLookups.errorCodeOf(objectMapper, "{\"requestId\":\"1\",\"beneficiaryDTOList\":[]}")).isNull();
+        assertThat(AccountLookups.errorCodeOf(objectMapper, null)).isNull();
+        assertThat(AccountLookups.errorCodeOf(objectMapper, "not json")).isNull();
     }
 
     @Test
     void theFirstUnavailableAttemptsAreRetriedEachWaitTwiceTheLast() {
         Map<String, Object> first = new HashMap<>();
-        BatchAccountLookupCallbackWorker.recordLookupFailure(first, UNAVAILABLE, 1, 3, FIRST_DELAY);
+        AccountLookups.recordLookupFailure(first, UNAVAILABLE, 1, 3, FIRST_DELAY);
         assertThat(first).containsEntry(BATCH_ACCOUNT_LOOKUP_RETRY, true).containsEntry(BATCH_ACCOUNT_LOOKUP_RETRY_DELAY, "PT10S")
                 .doesNotContainKey(PARTY_LOOKUP_FAILED);
 
         Map<String, Object> second = new HashMap<>();
-        BatchAccountLookupCallbackWorker.recordLookupFailure(second, UNAVAILABLE, 2, 3, FIRST_DELAY);
+        AccountLookups.recordLookupFailure(second, UNAVAILABLE, 2, 3, FIRST_DELAY);
         assertThat(second).containsEntry(BATCH_ACCOUNT_LOOKUP_RETRY, true).containsEntry(BATCH_ACCOUNT_LOOKUP_RETRY_DELAY, "PT20S");
     }
 
@@ -50,20 +50,18 @@ class BatchAccountLookupUnavailableTest {
     void afterTheLastAttemptTheBatchFailsAsNotLookedUp() {
         Map<String, Object> variables = new HashMap<>();
 
-        BatchAccountLookupCallbackWorker.recordLookupFailure(variables, UNAVAILABLE, 3, 3, FIRST_DELAY);
+        AccountLookups.recordLookupFailure(variables, UNAVAILABLE, 3, 3, FIRST_DELAY);
 
         assertThat(variables).containsEntry(BATCH_ACCOUNT_LOOKUP_RETRY, false).containsEntry(PARTY_LOOKUP_FAILED, true)
                 .containsEntry(ERROR_CODE, "BATCH_ACCOUNT_LOOKUP_FAILED");
         assertThat((String) variables.get(ERROR_DESCRIPTION)).contains("unavailable").contains("3 attempt");
-        // the source is told "the payees' accounts could not be looked up", not that any payee wasn't found
-        assertThat(SendFailureCallbackWorker.CLIENT_REASONS).containsKey("BATCH_ACCOUNT_LOOKUP_FAILED");
     }
 
     @Test
     void anotherErrorFailsTheBatchWithoutRetrying() {
         Map<String, Object> variables = new HashMap<>();
 
-        BatchAccountLookupCallbackWorker.recordLookupFailure(variables, "SOMETHING_ELSE", 1, 3, FIRST_DELAY);
+        AccountLookups.recordLookupFailure(variables, "SOMETHING_ELSE", 1, 3, FIRST_DELAY);
 
         assertThat(variables).containsEntry(BATCH_ACCOUNT_LOOKUP_RETRY, false).containsEntry(PARTY_LOOKUP_FAILED, true)
                 .containsEntry(ERROR_CODE, "BATCH_ACCOUNT_LOOKUP_FAILED");
@@ -71,8 +69,8 @@ class BatchAccountLookupUnavailableTest {
 
     @Test
     void eachLookupJobCountsItsAttempt() {
-        assertThat(BatchAccountLookupWorker.nextAttempt(null)).isEqualTo(1);
-        assertThat(BatchAccountLookupWorker.nextAttempt(1)).isEqualTo(2);
-        assertThat(BatchAccountLookupWorker.nextAttempt(2L)).isEqualTo(3);
+        assertThat(AccountLookups.nextAttempt(null)).isEqualTo(1);
+        assertThat(AccountLookups.nextAttempt(1)).isEqualTo(2);
+        assertThat(AccountLookups.nextAttempt(2L)).isEqualTo(3);
     }
 }

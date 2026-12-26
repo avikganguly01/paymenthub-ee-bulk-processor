@@ -25,10 +25,6 @@ public final class CamelProperties {
 
     public static final String TENANT_NAME = "tenantName";
 
-    public static final String OPS_APP_ACCESS_TOKEN = "opsAppAccessToken";
-
-    public static final String BATCH_STATUS_FAILED = "batchStatusFailed";
-
     public static final String CALLBACK_RESPONSE_CODE = "responseCode";
 
     public static final String RESULT_TRANSACTION_LIST = "resultTransactionList";
@@ -48,10 +44,7 @@ public final class CamelProperties {
     public static final String PAYLOAD = "payload";
 
     public static final String BATCH_ID_HEADER = "X-BatchID";
-    public static final String HOST = "externalApiCallHost";
     public static final String CACHED_TRANSACTION_ID = "cachedTransactionId";
-    public static final String PAYEE_IDENTITY = "payeeIdentity";
-    public static final String PAYMENT_MODALITY = "paymentModality";
     public static final String PAYEE_PARTY_ID = "payeePartyId";
     public static final String PAYEE_PARTY_ID_TYPE = "payeePartyIdType";
     public static final String HEADER_REGISTERING_INSTITUTE_ID = "X-Registering-Institution-ID";

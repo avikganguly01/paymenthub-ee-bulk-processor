@@ -3,18 +3,13 @@ package org.mifos.processor.bulk.schema;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import java.io.ByteArrayInputStream;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
-import org.apache.camel.Exchange;
-import org.apache.camel.component.jackson.JacksonDataFormat;
-import org.apache.camel.impl.DefaultCamelContext;
-import org.apache.camel.support.DefaultExchange;
 import org.junit.jupiter.api.Test;
 
 /**
- * PHEE-477: the bff's batch summary gained unknown / unknownAmount. BatchAggregateRoute unmarshals it with Camel's
- * Jackson data format, which fails on fields it doesn't know, so the aggregate job raised an incident on every batch.
+ * PHEE-477: the bff's batch summary gained unknown / unknownAmount. Reading it failed on fields it doesn't know, so the
+ * aggregate job raised an incident on every batch.
  */
 class BatchDTOParseTest {
 
@@ -26,18 +21,9 @@ class BatchDTOParseTest {
             + "\"purpose\":\"Unknown purpose\",\"failPercentage\":\"25.0\",\"successPercentage\":\"25.0\","
             + "\"registeringInstitutionId\":\"null\",\"payerFsp\":\"greenbank\",\"correlationId\":\"2251799814151588\"}";
 
-    private static Object unmarshal(String json) throws Exception {
-        try (DefaultCamelContext context = new DefaultCamelContext(); JacksonDataFormat format = new JacksonDataFormat(BatchDTO.class)) {
-            format.setCamelContext(context);
-            format.start();
-            Exchange exchange = new DefaultExchange(context);
-            return format.unmarshal(exchange, new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)));
-        }
-    }
-
     @Test
     void summaryWithUnknownCountsParses() throws Exception {
-        BatchDTO batch = (BatchDTO) unmarshal(SUMMARY);
+        BatchDTO batch = new ObjectMapper().readValue(SUMMARY, BatchDTO.class);
 
         assertEquals(4L, batch.getTotal());
         assertEquals(1L, batch.getSuccessful());
@@ -47,7 +33,7 @@ class BatchDTOParseTest {
 
     @Test
     void summaryFromABffWithoutUnknownCountsStillParses() throws Exception {
-        BatchDTO batch = (BatchDTO) unmarshal(SUMMARY.replace("\"unknown\":2,\"unknownAmount\":26,", ""));
+        BatchDTO batch = new ObjectMapper().readValue(SUMMARY.replace("\"unknown\":2,\"unknownAmount\":26,", ""), BatchDTO.class);
 
         assertEquals(4L, batch.getTotal());
         assertEquals(null, batch.getUnknown());
@@ -56,6 +42,7 @@ class BatchDTOParseTest {
     @Test
     void parsingStaysStrict() {
         // kept on purpose: a field the bff renames shows up here instead of as a null later
-        assertThrows(Exception.class, () -> unmarshal(SUMMARY.replace("\"successful\":", "\"completed\":")));
+        assertThrows(Exception.class,
+                () -> new ObjectMapper().readValue(SUMMARY.replace("\"successful\":", "\"completed\":"), BatchDTO.class));
     }
 }

@@ -1,7 +1,7 @@
 package org.mifos.processor.bulk.zeebe.worker;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -78,20 +78,24 @@ class AuthorizationWorkerNoAuthorizerTest {
 
     @Test
     void withAuthorizationOnAndNoAuthorizerTheJobRaisesAnIncidentNamingTheSetting() throws Exception {
-        handler(true).handle(client, job());
+        ActivatedJob job = job();
 
-        verify(client.newFailCommand(KEY)).retries(0);
-        verify(client.newFailCommand(KEY).retries(0)).errorMessage(
+        handler(true).handle(client, job);
+
+        verify(client.newFailCommand(job)).retries(0);
+        verify(client.newFailCommand(job).retries(0).retryBackoff(any())).errorMessage(
                 "No batch authorizer is configured (batch-authorization.contactpoint): set it, or turn authorization off (config.authorization.enabled)");
-        verify(client, never()).newCompleteCommand(anyLong());
+        verify(client, never()).newCompleteCommand(job);
     }
 
     @Test
     void withAuthorizationOffNoAuthorizerIsNeeded() throws Exception {
-        handler(false).handle(client, job());
+        ActivatedJob job = job();
 
-        verify(client).newCompleteCommand(KEY);
-        verify(client, never()).newFailCommand(anyLong());
+        handler(false).handle(client, job);
+
+        verify(client).newCompleteCommand(job);
+        verify(client, never()).newFailCommand(job);
     }
 
     @Test

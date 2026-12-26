@@ -60,16 +60,6 @@ class OtherStepsTest extends BulkRecording {
                 """.formatted(query, key, OTHERS_URL));
     }
 
-    /** No callback will come, so the workflow waits until its timer ends it. */
-    @ParameterizedTest
-    @ValueSource(strings = { "500", "none" })
-    void today_anAccountLookupThatWasNotAcceptedLooksAccepted(String answer) {
-        answerOrNot("GET", "/beneficiary", answer);
-
-        assertThat(completedOnTheLastTry("accountLookup", accountLookup("MSISDN", "27710102999", false)))
-                .containsKeys("cachedTransactionId", "initiatorFspId");
-    }
-
     @Test
     void theLookedUpPayeeReplacesTheOneInTheRequest() {
         String request = TRANSFER.formatted("MSISDN", "27710102999", "");
@@ -122,12 +112,6 @@ class OtherStepsTest extends BulkRecording {
                 "BATCH_ACCOUNT_LOOKUP_FAILED");
     }
 
-    @Test
-    void today_theReasonNamesTheProgramsOwnClass() {
-        assertThat(failedBatchAccountLookup("500")).containsEntry("errorDescription", "The batch account lookup could not be started: "
-                + "IllegalStateException: account-mapper answered 500 to the batch account lookup");
-    }
-
     @ParameterizedTest
     @CsvSource({ "27710102990 27710102991, 01, 14", "27710102991, 1, 7", ", '', 0" })
     void payeesWithoutAnAccountAreLeftOutOfTheBatch(String payees, String rowsLeft, String amount) {
@@ -155,17 +139,6 @@ class OtherStepsTest extends BulkRecording {
         assertThat(bucket.content("Result_b.csv")).startsWith(RESULT_HEADER);
         assertThat(bucket.content("Result_b.csv").lines().skip(1)).hasSize(missing.size())
                 .allMatch(row -> row.matches("[%s],r-.*,Failed,404,\"Payee Identifier not found\",.*".formatted(missing)));
-    }
-
-    @Test
-    void today_aLookupAnswerThatIsAppliedAgainForgetsTheRejectedPayees() {
-        bucket.put("b.csv", HEADER + row(0, "GSMA", "", "") + row(1, "GSMA", "", ""));
-        Map<String, Object> job = after(BATCH, Map.of("batchAccountLookupCallback", answerFor("27710102991")));
-
-        completed("batchAccountLookupCallback", job);
-        completed("batchAccountLookupCallback", job);
-
-        assertThat(bucket.content("Result_b.csv")).isEqualTo(RESULT_HEADER);
     }
 
     @ParameterizedTest
@@ -260,14 +233,6 @@ class OtherStepsTest extends BulkRecording {
                 """);
     }
 
-    @Test
-    void today_theStatusErrorNamesTheProgramsOwnClass() {
-        answerToken();
-        answerSummary("500", "oops");
-
-        assertThat(completed("batchStatus", BATCH)).containsEntry("errorDescription", "The batch status check failed: InternalServerError");
-    }
-
     @ParameterizedTest
     @CsvSource({ "batchAggregate, 401, {}, 401", "batchStatus, 401, {}, ", "batchAggregate, 200, {}, 200", "batchStatus, 200, {}, " })
     void withoutATokenTheSummaryIsNotRead(String step, int status, String answer, String errorCode) {
@@ -277,16 +242,6 @@ class OtherStepsTest extends BulkRecording {
 
         assertThat(completed).containsEntry("completionRate", 40).containsEntry("retry", 3).containsEntry("errorCode", errorCode);
         assertThat(sent()).containsExactly(TOKEN_REQUEST);
-    }
-
-    @Test
-    void today_theDateSentToOpsAppIsAlwaysTheOneOfTheStart() {
-        answer("POST", "/ops/oauth/token", 401, "{}");
-        completed("batchAggregate", BATCH);
-        completed("batchAggregate", BATCH);
-
-        assertThat(OTHERS.getAllServeEvents()).extracting(event -> event.getRequest().getHeader("X-Date")).hasSize(2).doesNotContainNull()
-                .satisfies(dates -> assertThat(dates.get(0)).isEqualTo(dates.get(1)));
     }
 
     private static final String TOKEN_REQUEST = """
@@ -346,15 +301,6 @@ class OtherStepsTest extends BulkRecording {
                 + json(parsed(body + ", \"numberOfFailedCases\": 1, \"failedAccountLookups\": [" + json(EARLIER_REJECTION) + "]}")));
     }
 
-    @Test
-    void today_theCallbackDoesNotSayThatItIsJson() {
-        answer("POST", "/client", 200, "");
-
-        completed("sendCallback", callback(OTHERS_URL + "/client"));
-
-        assertThat(OTHERS.getAllServeEvents().get(0).getRequest().containsHeader("Content-Type")).isFalse();
-    }
-
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
             500 | 0 | 1 | [40, 60]
@@ -371,15 +317,6 @@ class OtherStepsTest extends BulkRecording {
                 {"callbackRetryCount": %d, "phases": %s, "responseCode": %d, "errorCode": %3$d,
                  "errorDescription": "Callback answered HTTP %3$d"}""".formatted(count, phases, status));
 
-        assertThat(sent()).hasSize(1);
-    }
-
-    @Test
-    void today_aCallbackWithoutAnAnswerIsNotCounted() {
-        loseAnswer("POST", "/client");
-
-        assertThat(completed("sendCallback", callback(OTHERS_URL + "/client"))).containsEntry("callbackRetryCount", 0)
-                .containsEntry("responseCode", 0);
         assertThat(sent()).hasSize(1);
     }
 
@@ -432,15 +369,6 @@ class OtherStepsTest extends BulkRecording {
         completes("sendFailureCallback", job, json(Map.of("failureCallbackSent", false, "failureCallbackError", error)));
 
         assertThat(sent()).hasSize(status == null ? 0 : 1);
-    }
-
-    @Test
-    void today_aLostFailureCallbackNamesTheProgramsOwnClass() {
-        loseAnswer("POST", "/client");
-
-        completes("sendFailureCallback", callback(OTHERS_URL + "/client"), """
-                {"failureCallbackSent": false, "failureCallbackError": "NoHttpResponseException"}""");
-        assertThat(sent()).hasSize(1);
     }
 
     @ParameterizedTest

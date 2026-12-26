@@ -176,7 +176,6 @@ public final class ZeebeVariables {
 
     /** The batch's figures from its last aggregate, for the GovStack status push ({@code BatchFigures}, PHEE-492). */
     public static final String BATCH_FIGURES = "batchFigures";
-    public static final String REGISTERING_INSTITUTION_ID = "X-Registering-Institution-ID";
     public static final String PAYEE_DFSP_ID = "payeeDfspId";
 
 }

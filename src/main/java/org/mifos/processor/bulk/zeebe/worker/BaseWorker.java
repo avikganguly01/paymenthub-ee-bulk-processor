@@ -53,10 +53,6 @@ public abstract class BaseWorker {
                 .timeout(timeout).open();
     }
 
-    protected ProducerTemplate producerTemplate() {
-        return producerTemplate;
-    }
-
     public void sendToCamelRoute(RouteId routeId, Exchange exchange) {
         producerTemplate.send(routeId.getValue(), exchange);
     }

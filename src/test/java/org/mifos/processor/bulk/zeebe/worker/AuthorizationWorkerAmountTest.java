@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.mifos.connector.common.worker.CannotRetryException;
 
 /**
  * The worker read "partyLookupSuccessfulTransactionAmount", which nothing sets (the approved total is published as
@@ -30,7 +31,7 @@ class AuthorizationWorkerAmountTest {
     void withNoAmountTheJobFailsInsteadOfAuthorizingZero() {
         Map<String, Object> variables = new HashMap<>();
         variables.put("totalApprovedAmount", " ");
-        assertThatThrownBy(() -> AuthorizationWorker.amountToAuthorize(variables)).isInstanceOf(IllegalStateException.class)
+        assertThatThrownBy(() -> AuthorizationWorker.amountToAuthorize(variables)).isInstanceOf(CannotRetryException.class)
                 .hasMessageContaining("totalApprovedAmount");
     }
 
