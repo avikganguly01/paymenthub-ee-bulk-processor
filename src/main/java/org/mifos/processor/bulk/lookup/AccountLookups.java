@@ -116,11 +116,7 @@ public class AccountLookups {
     public Map<String, Object> askForBatch(Map<String, Object> variables, long requestId) throws JsonProcessingException {
         String file = (String) variables.get(FILE_NAME);
         String institution = (String) variables.get(REGISTERING_INSTITUTE_ID);
-        List<Transaction> rows = files.rows(file);
-        // so that the file has every column. Before the question, because the answer changes the file too
-        files.saveRows(file, rows);
-
-        List<org.mifos.connector.common.identityaccountmapper.dto.BeneficiaryDTO> payees = rows.stream()
+        List<org.mifos.connector.common.identityaccountmapper.dto.BeneficiaryDTO> payees = files.rows(file).stream()
                 .map(row -> new org.mifos.connector.common.identityaccountmapper.dto.BeneficiaryDTO(row.getPayeeIdentifier(), "", "", ""))
                 .toList();
         byte[] question = json.writeValueAsBytes(new AccountMapperRequestDTO(String.valueOf(requestId), institution, payees));
@@ -205,7 +201,7 @@ public class AccountLookups {
         }
         files.saveRows(file, approved);
         if (!unknown.isEmpty()) {
-            LOG.info("Batch account lookup left out {} payees, {} are paid", unknown.size(), approved.size());
+            LOG.info("Batch account lookup left out {} payees, {} stay in the batch", unknown.size(), approved.size());
         }
 
         result.put("batchAccountLookup", true);

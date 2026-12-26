@@ -16,7 +16,9 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.IntStream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -38,16 +40,21 @@ class AccountLookupsTest {
 
     private final RestClient.Builder http = RestClient.builder();
     private final MockRestServiceServer accountMapper = MockRestServiceServer.bindTo(http).build();
+    private final Map<String, List<Transaction>> batches = new ConcurrentHashMap<>();
     private final BatchFiles files = mock(BatchFiles.class);
     private final AccountLookups lookups = new AccountLookups(http.build(), new IdentityAccountMapperProperties("http://account-mapper",
             "/beneficiary", "/accountLookupCallback", "/accountLookup", "/batchAccountLookupCallback", 3, Duration.ofSeconds(10)), files,
             JSON);
 
+    @BeforeEach
+    void theBucketHasTheBatches() {
+        when(files.rows(any())).thenAnswer(call -> batches.getOrDefault(String.valueOf(call.<String>getArgument(0)), List.of()));
+    }
+
     @Test
     void valuesAreEncodedSoTheyCantAddParameters() {
-        assertThat(AccountLookups.query("1&proxyAuthHost=evil.example&x={{operations-app.password}}", "00", "42"))
-                .isEqualTo("payeeIdentity=1%26proxyAuthHost%3Devil.example%26x%3D%7B%7Boperations-app.password%7D%7D"
-                        + "&paymentModality=00&requestId=42");
+        assertThat(AccountLookups.query("1&a=b&x={{c}}", "00", "42"))
+                .isEqualTo("payeeIdentity=1%26a%3Db%26x%3D%7B%7Bc%7D%7D&paymentModality=00&requestId=42");
         assertThat(AccountLookups.query("0495822412", "MSISDN", "7"))
                 .isEqualTo("payeeIdentity=0495822412&paymentModality=MSISDN&requestId=7");
     }
@@ -134,9 +141,7 @@ class AccountLookupsTest {
             }
         }
         String file = approved + "-" + unknown + "-" + amount;
-        synchronized (files) {
-            when(files.rows(file)).thenReturn(rows);
-        }
+        batches.put(file, rows);
         return lookups.applyBatchAnswer(Map.of("filename", file, "batchAccountLookupCallback",
                 JSON.writeValueAsString(new BatchAccountLookupResponseDTO("request", "institution", found))));
     }

@@ -75,18 +75,15 @@ class LookupRetriesTest extends BulkRecording {
                 "The batch account lookup could not be started: account-mapper answered 500 to the batch account lookup");
     }
 
+    /** A late run would otherwise put back the payees that the answer took out. */
     @Test
-    void theLookupStoresTheFileBeforeItAsks() {
+    void theLookupLeavesTheFileAlone() {
         answer("POST", "/accountLookup", 202, "{}");
-        bucket.put("b.csv", "id,request_id,payment_mode,payee_identifier,amount\n1,r-1,GSMA,27710102991,7\n");
+        bucket.put("b.csv", FILE);
         bucket.failUploadsAfter(0);
 
-        assertThat(zeebe.run("batchAccountLookup", BATCH).retriesLeft()).isEqualTo(2);
-        assertThat(sent()).isEmpty();
-
-        bucket.failUploadsAfter(1);
         completed("batchAccountLookup", BATCH);
-        assertThat(bucket.content("b.csv")).isEqualTo(HEADER + "1,r-1,GSMA,,,,27710102991,7,,,,,,,\n");
+
         assertThat(sent()).hasSize(1);
     }
 

@@ -27,13 +27,13 @@ class OperationsClientTest {
     private final RestClient.Builder http = RestClient.builder();
     private final MockRestServiceServer bff = MockRestServiceServer.bindTo(http).build();
     private final OperationsClient operations = new OperationsClient(http.build(),
-            new OperationsAppProperties("http://bff", "ops user", "p&ss=${sys.user.home}%", "client", "",
+            new OperationsAppProperties("http://bff", "ops user", "p&ss=${sys.user.home}%", "client", "secret",
                     new OperationsAppProperties.Endpoints("/x", "/api/v1/batch", "/api/v1/batch/", "/oauth/token")),
             new ObjectMapper());
 
     @BeforeEach
     void theTokenIsAFormWithTheClientAsBasicAuth() {
-        bff.expect(requestTo("http://bff/oauth/token")).andExpect(header("Authorization", "Basic Y2xpZW50Og=="))
+        bff.expect(requestTo("http://bff/oauth/token")).andExpect(header("Authorization", "Basic Y2xpZW50OnNlY3JldA=="))
                 .andExpect(header("Platform-TenantId", "greenbank"))
                 .andExpect(content().string("grant_type=password&username=ops+user&password=p%26ss%3D%24%7Bsys.user.home%7D%25"))
                 .andRespond(withSuccess("{\"access_token\": \"token-1\"}", APPLICATION_JSON));
