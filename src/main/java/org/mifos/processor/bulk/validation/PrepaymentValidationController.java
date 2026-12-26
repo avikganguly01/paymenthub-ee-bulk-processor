@@ -193,13 +193,14 @@ public class PrepaymentValidationController {
             // checked again: what the host name stands for may have changed since the request was accepted
             URI target = checked(callbackUrl);
             // written with the service's mapper, which leaves nulls out
-            int status = http.post().uri(target).contentType(MediaType.APPLICATION_JSON).body(objectMapper.writeValueAsBytes(result))
-                    .exchange((request, answer) -> answer.getStatusCode().value());
-            if (HttpStatusCode.valueOf(status).is2xxSuccessful()) {
+            HttpStatusCode status = http.post().uri(target).contentType(MediaType.APPLICATION_JSON)
+                    .body(objectMapper.writeValueAsBytes(result)).exchange((request, answer) -> answer.getStatusCode());
+            if (status.is2xxSuccessful()) {
                 log.info("Prepayment validation {}: {} of {} instructions failed; result sent", result.clientCorrelationId(),
                         result.numberOfFailedCases(), result.numberOfInstructions());
             } else {
-                log.warn("Prepayment validation {}: the result couldn't be delivered: HTTP {}", result.clientCorrelationId(), status);
+                log.warn("Prepayment validation {}: the result couldn't be delivered: HTTP {}", result.clientCorrelationId(),
+                        status.value());
             }
         } catch (IOException | RuntimeException e) {
             log.warn("Prepayment validation {}: the result couldn't be delivered: {}", result.clientCorrelationId(),

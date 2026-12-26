@@ -2,13 +2,19 @@ package org.mifos.processor.bulk.utility;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.mifos.processor.bulk.file.FileTransferService;
+import org.mifos.processor.bulk.properties.ApplicationProperties;
 import org.mifos.processor.bulk.schema.ApiResponse;
 
 /** PHEE-486: a retried hand-off started a second crediting batch with the same rows. */
@@ -136,6 +142,22 @@ class HandOffIntakesTest {
 
         assertThat(starts).hasValue(1);
         assertThat(afterRestart.getBody()).isEqualTo(first.getBody());
+    }
+
+    /** The form in which every version stores it. */
+    @Test
+    void anAnswerInTheBucketIsFound() {
+        FileTransferService bucket = mock(FileTransferService.class);
+        String name = BucketHandOffRecords.objectName("redbank|p|c");
+        when(bucket.fileExists(name, "batches")).thenReturn(true);
+        when(bucket.downloadFile(name, "batches"))
+                .thenReturn("{\"status\":202,\"body\":\"{\\\"PollingPath\\\":\\\"/b-1\\\"}\"}".getBytes(StandardCharsets.UTF_8));
+
+        ApiResponse kept = new BucketHandOffRecords(bucket, new ApplicationProperties("batches"), new ObjectMapper()).find("redbank|p|c")
+                .orElseThrow();
+
+        assertThat(kept.getStatus()).isEqualTo(202);
+        assertThat(kept.getBody()).isEqualTo("{\"PollingPath\":\"/b-1\"}");
     }
 
     @Test

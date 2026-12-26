@@ -68,8 +68,8 @@ sub-batch may have been paid. Check them before you pay them again.**
   of the row.
 - Of the rows with the same `request_id` in one sub-batch, only the first is sent, and the sub-batch is listed as
   failed. Spaces around an ID don't make it another one.
-- Rows with the same `request_id` in different sub-batches or batches aren't noticed: channel pays only the first, and
-  their sub-batches can count as sent.
+- Rows with the same `request_id` in different sub-batches or batches aren't noticed: channel may take the later one for
+  a repeat and not pay it, and its sub-batch still counts as sent.
 - A row without a `request_id` gets the ID `<sub-batch file name without .csv>-<position>`. This happens only with
   `config.row-validation.enabled=false`. A new upload of the same file has other file names and pays such a row again.
   In a sub-batch that another tenant handed over, a row without a `request_id` isn't sent.
@@ -79,6 +79,8 @@ sub-batch may have been paid. Check them before you pay them again.**
 - Nothing listens on the port that `camel.server-port` (`CAMEL_SERVER_PORT`) set. All paths and health checks are on
   `server.port`.
 - `/actuator/health` has no Camel entries any more.
+- `http.proxyHost` and `javax.net.ssl.keyStore` no longer apply to the calls named under "Settings".
+- With `config.row-validation.enabled=false`, a row without a `request_id` is now paid at `/channel/transfer`.
 - On Amazon S3 the service needs the permission `s3:ListBucket`: without it a missing file is answered with 403, and
   the step that asked for it fails.
 - Each worker fetches its share of `zeebe.client.max-execution-threads`. A number in
@@ -107,7 +109,7 @@ The service no longer uses Camel. A route or subclass of your own has to become 
 | Route | Replaced by |
 |---|---|
 | `direct:post-batch-transactions`, `direct:update-incoming-data`, `direct:start-batch-process-csv`, `direct:executeBatch`, `direct:validateFileSyncResponse`, `direct:validate-file`, `direct:pollingOutput` | `BatchIntake` |
-| `direct:download-file`, `direct:upload-file`, `direct:get-transaction-array`, `direct:update-file`, `direct:update-file-v2` | `BatchFiles` |
+| `direct:download-file`, `direct:upload-file`, `direct:get-transaction-array`, `direct:update-file`, `direct:update-file-v2`, `direct:update-result-file` | `BatchFiles` |
 | `direct:ordering`, `direct:order-data` | `Ordering` |
 | `direct:splitting`, `direct:create-sub-batch-file`, `direct:upload-sub-batch-file`, `direct:generate-sub-batch-entity` | `Splitting` |
 | `direct:deDuplication` | `Deduplication` |
@@ -119,9 +121,9 @@ The service no longer uses Camel. A route or subclass of your own has to become 
 | `direct:sendCallback`, `direct:sendFailureCallback` | `SendCallbackWorker`, `SendFailureCallbackWorker`, `ClientCallbacks` |
 | `direct:init-sub-batches`, `direct:validate-payment-mode`, `direct:payment-mode-missing` | `SubBatches` |
 | `direct:external-api-call`, `direct:dynamic-payload-setter`, `direct:external-api-response-handler` | `SubBatches`, `ChannelClient` |
-| `direct:start-workflow-step1`, `direct:start-workflow-step2`, `direct:start-workflow-step3` | `HandOver` |
+| `direct:start-workflow-step1`, `direct:start-workflow-step2`, `direct:start-workflow-step3` | `SubBatches`, `HandOver` |
 | `rest:GET:/actuator/health/liveness` | Spring Boot's actuator |
-| `rest:GET:/`, `direct:start-batch-process-raw`, `direct:update-result-file`, `direct:external-api-calling`, `direct:subscribe`, `direct:check-transactions`, `direct:sample-transactions` | nothing |
+| `rest:GET:/`, `direct:start-batch-process-raw`, `direct:external-api-calling`, `direct:subscribe`, `direct:check-transactions`, `direct:sample-transactions` | nothing |
 
 ## Branches
 

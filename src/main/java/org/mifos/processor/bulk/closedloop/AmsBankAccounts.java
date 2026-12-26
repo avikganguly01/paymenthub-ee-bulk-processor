@@ -1,5 +1,7 @@
 package org.mifos.processor.bulk.closedloop;
 
+import static org.springframework.core.NestedExceptionUtils.getMostSpecificCause;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
@@ -46,7 +48,8 @@ public class AmsBankAccounts implements BankAccounts {
             log.warn("Account check at {} failed with {}; the row goes ahead and is checked when it posts", bank, e.getStatusCode());
             return AccountCheck.UNAVAILABLE;
         } catch (RestClientException | java.io.IOException e) {
-            log.warn("Account check at {} failed: {}; the row goes ahead and is checked when it posts", bank, e.toString());
+            log.warn("Account check at {} failed: {}; the row goes ahead and is checked when it posts", bank,
+                    getMostSpecificCause(e).getClass().getSimpleName());
             return AccountCheck.UNAVAILABLE;
         }
     }
@@ -60,7 +63,8 @@ public class AmsBankAccounts implements BankAccounts {
             return available == null || available.isBlank() ? Optional.empty()
                     : Optional.of(new Balance(new BigDecimal(available.trim()), currency == null || currency.isBlank() ? null : currency));
         } catch (RestClientException | java.io.IOException | NumberFormatException e) {
-            log.warn("Balance of the programme account at {} couldn't be read: {}", bank, e.toString());
+            log.warn("Balance of the programme account at {} couldn't be read: {}", bank,
+                    getMostSpecificCause(e).getClass().getSimpleName());
             return Optional.empty();
         }
     }

@@ -116,7 +116,6 @@ dependencies {
     }
     testImplementation 'org.wiremock:wiremock-standalone:3.13.1'
     testImplementation 'com.tngtech.archunit:archunit:1.4.1'
-    implementation 'io.rest-assured:rest-assured'
 }
 
 configure(this) {

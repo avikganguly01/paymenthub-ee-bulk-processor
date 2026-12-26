@@ -1,5 +1,7 @@
 package org.mifos.processor.bulk.validation;
 
+import static org.springframework.core.NestedExceptionUtils.getMostSpecificCause;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -45,7 +47,8 @@ public class AccountMapperPayeeDirectory implements PayeeDirectory {
             log.warn("account-mapper answered {} for a payee lookup; the payee is reported as not checked", e.getStatusCode());
             return Entry.UNAVAILABLE;
         } catch (RestClientException | java.io.IOException e) {
-            log.warn("account-mapper couldn't be asked about a payee: {}; the payee is reported as not checked", e.toString());
+            log.warn("account-mapper couldn't be asked about a payee: {}; the payee is reported as not checked",
+                    getMostSpecificCause(e).getClass().getSimpleName());
             return Entry.UNAVAILABLE;
         }
     }
